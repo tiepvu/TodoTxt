@@ -1,13 +1,13 @@
 use anyhow::{Result, bail};
 
-use super::ls::render_listing;
 use super::{Command, Context, Output};
-use crate::parser;
+use crate::filter::Filter;
+use crate::{parser, view};
 use crate::store::Document;
 
 pub struct Archive;
 
-fn plural(n: usize, one: &str, many: &str) -> String {
+pub fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
@@ -41,7 +41,7 @@ Nicht per /undo rückgängig zu machen; der Undo-Stapel wird geleert."
             }
         }
         if done.is_empty() && blanks == 0 {
-            return Ok(Output::Text("Nichts zu archivieren".into()));
+            return Ok(Output::Info("Nichts zu archivieren".into()));
         }
         let question = format!(
             "{} archivieren, {} entfernen – Nummern ändern sich. Fortfahren? [j/N] ",
@@ -49,7 +49,7 @@ Nicht per /undo rückgängig zu machen; der Undo-Stapel wird geleert."
             plural(blanks, "Leerzeile", "Leerzeilen"),
         );
         if !ctx.ui.confirm(&question) {
-            return Ok(Output::Text("Abgebrochen".into()));
+            return Ok(Output::Info("Abgebrochen".into()));
         }
 
         let state = &mut *ctx.state;
@@ -65,12 +65,7 @@ Nicht per /undo rückgängig zu machen; der Undo-Stapel wird geleert."
         state.write_checked(&keep)?;
         state.undo.clear(true);
 
-        let mut out = format!(
-            "Archiviert: {} nach done.txt, {} entfernt\n",
-            plural(done.len(), "Aufgabe", "Aufgaben"),
-            plural(blanks, "Leerzeile", "Leerzeilen"),
-        );
-        out.push_str(&render_listing(state, "")?);
-        Ok(Output::Text(out))
+        let listing = view::listing(state, &Filter::default())?;
+        Ok(Output::Archived { tasks: done.len(), blanks, listing })
     }
 }

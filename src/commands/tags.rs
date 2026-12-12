@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 
-use super::{Command, Context, Output};
+use super::{Command, Context, Output, TagKind};
 use crate::app::State;
 use crate::task::Task;
 
@@ -28,18 +28,6 @@ fn counts(state: &State, tokens: fn(&Task) -> &[String]) -> Vec<(String, usize)>
     rows.into_iter().map(|(_, name, n)| (name, n)).collect()
 }
 
-fn table(rows: &[(String, usize)], empty: &str) -> String {
-    if rows.is_empty() {
-        return empty.to_string();
-    }
-    let width = rows.iter().map(|(name, _)| name.chars().count()).max().unwrap_or(0);
-    let num_width = rows.iter().map(|(_, n)| n.to_string().len()).max().unwrap_or(1);
-    rows.iter()
-        .map(|(name, n)| format!("{name}{}  {n:>num_width$}", " ".repeat(width - name.chars().count())))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 pub struct Projects;
 
 impl Command for Projects {
@@ -60,10 +48,7 @@ die meisten zuerst. Erledigte Aufgaben zählen nicht mit."
     }
 
     fn run(&self, _args: &str, ctx: &mut Context) -> Result<Output> {
-        let r = &ctx.state.renderer;
-        let rows = counts(ctx.state, |t| &t.projects);
-        let out = table(&rows, "Keine Projekte in offenen Aufgaben");
-        Ok(Output::Text(if rows.is_empty() { out } else { r.tokens(&out, ctx.state.today()) }))
+        Ok(Output::Tags { kind: TagKind::Projects, rows: counts(ctx.state, |t| &t.projects) })
     }
 }
 
@@ -87,9 +72,6 @@ die meisten zuerst. Erledigte Aufgaben zählen nicht mit."
     }
 
     fn run(&self, _args: &str, ctx: &mut Context) -> Result<Output> {
-        let r = &ctx.state.renderer;
-        let rows = counts(ctx.state, |t| &t.contexts);
-        let out = table(&rows, "Keine Kontexte in offenen Aufgaben");
-        Ok(Output::Text(if rows.is_empty() { out } else { r.tokens(&out, ctx.state.today()) }))
+        Ok(Output::Tags { kind: TagKind::Contexts, rows: counts(ctx.state, |t| &t.contexts) })
     }
 }

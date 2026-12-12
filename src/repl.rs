@@ -18,6 +18,8 @@ use crate::app::State;
 use crate::commands::{Output, Prompter, Registry, execute};
 use crate::config::StartView;
 use crate::due;
+use crate::present;
+use crate::render::Renderer;
 
 /// Vervollständigt Befehle (am Zeilenanfang), `+projekte` und `@kontexte` und zeigt
 /// bei relativer Fälligkeit das Datum als Hinweis (SPEC 5.2).
@@ -39,7 +41,6 @@ impl ReplHelper {
         }
         self.tokens = set.into_iter().collect();
         self.today = Some(state.today());
-        self.color = state.renderer.color;
     }
 }
 
@@ -107,11 +108,13 @@ type ReplEditor = Editor<ReplHelper, DefaultHistory>;
 
 struct EditorPrompter<'a> {
     editor: &'a mut ReplEditor,
+    renderer: Renderer,
+    today: NaiveDate,
 }
 
 impl Prompter for EditorPrompter<'_> {
-    fn show(&mut self, text: &str) {
-        println!("{text}");
+    fn show(&mut self, lines: &[(usize, String)]) {
+        println!("{}", present::preview(lines, &self.renderer, self.today));
     }
 
     fn confirm(&mut self, question: &str) -> bool {
@@ -126,8 +129,9 @@ impl Prompter for EditorPrompter<'_> {
     }
 }
 
-pub fn run(mut state: State, history: Option<PathBuf>) -> anyhow::Result<()> {
+pub fn run(mut state: State, history: Option<PathBuf>, color: bool) -> anyhow::Result<()> {
     let registry = Registry::new();
+    let renderer = Renderer { color };
     let config = Config::builder()
         .auto_add_history(false)
         .completion_type(CompletionType::List)
@@ -135,7 +139,7 @@ pub fn run(mut state: State, history: Option<PathBuf>) -> anyhow::Result<()> {
         .max_history_size(1000)?
         .build();
     let mut editor: ReplEditor = Editor::with_config(config)?;
-    let mut helper = ReplHelper::default();
+    let mut helper = ReplHelper { color, ..Default::default() };
     helper.refresh(&registry, &state);
     editor.set_helper(Some(helper));
     if let Some(path) = &history {
@@ -150,12 +154,11 @@ pub fn run(mut state: State, history: Option<PathBuf>) -> anyhow::Result<()> {
     };
     if let Some(cmd) = start {
         println!();
-        let mut ui = EditorPrompter { editor: &mut editor };
-        match execute(&registry, cmd, &mut state, &mut ui) {
-            Ok(Output::Text(text)) => println!("{text}"),
-            Ok(_) => {}
-            Err(e) => println!("{}", state.renderer.error(&format!("Fehler: {e:#}"))),
-        }
+        let today = state.today();
+        let mut ui = EditorPrompter { editor: &mut editor, renderer, today };
+        let result = execute(&registry, cmd, &mut state, &mut ui);
+        print_result(&result, &renderer, state.today());
+
     }
 
     loop {
@@ -170,21 +173,31 @@ pub fn run(mut state: State, history: Option<PathBuf>) -> anyhow::Result<()> {
             save_history(&mut editor, history.as_ref());
         }
         let result = {
-            let mut ui = EditorPrompter { editor: &mut editor };
+            let today = state.today();
+            let mut ui = EditorPrompter { editor: &mut editor, renderer, today };
             execute(&registry, &line, &mut state, &mut ui)
         };
-        match result {
-            Ok(Output::Text(text)) => println!("{text}"),
-            Ok(Output::Nothing) => {}
-            Ok(Output::Quit) => break,
-            Err(e) => println!("{}", state.renderer.error(&format!("Fehler: {e:#}"))),
+        if matches!(result, Ok(Output::Quit)) {
+            break;
         }
+        print_result(&result, &renderer, state.today());
         if let Some(h) = editor.helper_mut() {
             h.refresh(&registry, &state);
         }
     }
     save_history(&mut editor, history.as_ref());
     Ok(())
+}
+
+fn print_result(result: &anyhow::Result<Output>, renderer: &Renderer, today: NaiveDate) {
+    match result {
+        Ok(output) => {
+            if let Some(text) = present::present(output, renderer, today) {
+                println!("{text}");
+            }
+        }
+        Err(e) => println!("{}", renderer.error(&format!("Fehler: {e:#}"))),
+    }
 }
 
 fn save_history(editor: &mut ReplEditor, path: Option<&PathBuf>) {

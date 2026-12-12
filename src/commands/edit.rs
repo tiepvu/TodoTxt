@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
 
-use super::{Command, Context, Output, parse_numbers};
+use super::{Change, Command, Context, Output, parse_numbers};
 use crate::due;
 
 pub struct Edit;
@@ -42,10 +42,10 @@ Beispiel:
         let n = nums[0];
         let old = ctx.state.doc.lines[n - 1].text.clone();
         let Some(new) = ctx.ui.edit_line(&old) else {
-            return Ok(Output::Text("Abgebrochen".into()));
+            return Ok(Output::Info("Abgebrochen".into()));
         };
         if new == old {
-            return Ok(Output::Text("Keine Änderung".into()));
+            return Ok(Output::Info("Keine Änderung".into()));
         }
         if new.trim().is_empty() {
             bail!("Leerer Text – zum Löschen /del verwenden");
@@ -53,13 +53,12 @@ Beispiel:
         // Einzige Ausnahme von „1:1“: relative Fälligkeit wird zum Datum (SPEC 6.3)
         let new = due::normalize_line(&new, ctx.state.today())?;
         if new == old {
-            return Ok(Output::Text("Keine Änderung".into()));
+            return Ok(Output::Info("Keine Änderung".into()));
         }
         let state = &mut *ctx.state;
         let mut doc = state.doc.clone();
         doc.set_text(n, new.clone());
         state.save(doc, format!("/edit {n}"))?;
-        let today = state.today();
-        Ok(Output::Text(format!("~ {n} {}", state.renderer.raw_line(&new, today))))
+        Ok(Output::Changed(Change::Edited { num: n, raw: new }))
     }
 }

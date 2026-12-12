@@ -3,22 +3,10 @@
 use anyhow::{Result, bail};
 
 use super::{Command, Context, Output};
-use crate::app::State;
 use crate::filter::{self, Status};
 use crate::view;
 
 pub struct Agenda;
-
-/// Agenda samt Abschlusszeile – auch für die Startansicht.
-pub fn render_agenda(state: &State, args: &str) -> Result<String> {
-    let today = state.today();
-    let f = filter::parse(args, today)?;
-    if f.status != Status::Open {
-        bail!("status: geht nur mit /ls");
-    }
-    let agenda = view::agenda(state, &f, state.config.agenda_days);
-    Ok(state.renderer.agenda(&agenda, today))
-}
 
 impl Command for Agenda {
     fn name(&self) -> &'static str {
@@ -51,6 +39,11 @@ Beispiele:
     }
 
     fn run(&self, args: &str, ctx: &mut Context) -> Result<Output> {
-        Ok(Output::Text(render_agenda(ctx.state, args)?))
+        let state = &*ctx.state;
+        let f = filter::parse(args, state.today())?;
+        if f.status != Status::Open {
+            bail!("status: geht nur mit /ls");
+        }
+        Ok(Output::Agenda(view::agenda(state, &f, state.config.agenda_days)))
     }
 }

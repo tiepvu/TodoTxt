@@ -4,10 +4,12 @@ use anyhow::{Result, bail};
 
 use crate::app::State;
 use crate::store::Document;
+use crate::view;
 
 mod add;
 pub mod agenda;
 mod archive;
+pub use archive::plural;
 mod del;
 mod done;
 mod edit;
@@ -21,8 +23,8 @@ mod r#use;
 
 /// Interaktion mit dem Benutzer. Befehle greifen nie direkt aufs Terminal zu.
 pub trait Prompter {
-    /// Text vor einer Rückfrage anzeigen (z. B. die betroffenen Zeilen)
-    fn show(&mut self, text: &str);
+    /// Betroffene Zeilen (Nummer, Rohtext) vor einer Rückfrage anzeigen, z. B. bei /del
+    fn show(&mut self, lines: &[(usize, String)]);
     /// Ja/Nein-Rückfrage; Enter, n und Strg+C ergeben false
     fn confirm(&mut self, question: &str) -> bool;
     /// Vorausgefüllte Eingabezeile; None bei Strg+C
@@ -35,11 +37,56 @@ pub struct Context<'a> {
     pub registry: &'a Registry,
 }
 
+/// Ergebnis eines Befehls als Daten (SPEC 11). Die CLI macht daraus Text
+/// (`present`), die Desktop-App ihre Anzeige.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Output {
     Nothing,
-    Text(String),
     Quit,
+    /// Geänderte Zeilen
+    Changed(Change),
+    /// `/ls`
+    Listing(view::Listing),
+    /// `/agenda`
+    Agenda(view::Agenda),
+    /// `/projects`, `/contexts`: Token und Anzahl offener Aufgaben
+    Tags { kind: TagKind, rows: Vec<(String, usize)> },
+    /// `/archive`: Anzahl verschobener Aufgaben und entfernter Leerzeilen, danach die neue Liste
+    Archived { tasks: usize, blanks: usize, listing: view::Listing },
+    /// `/help` ohne Argument
+    HelpOverview(Vec<HelpRow>),
+    /// `/help befehl`
+    HelpCommand { name: &'static str, text: &'static str },
+    /// Hinweis ohne Änderung, z. B. „Keine Änderung“, „Abgebrochen“
+    Info(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// `/add`, Freitext
+    Added { num: usize, raw: String },
+    /// `/edit`, `/pri`
+    Edited { num: usize, raw: String },
+    /// `/done`: je Nummer erledigt (`Some(raw)`) oder bereits erledigt (`None`)
+    Done(Vec<(usize, Option<String>)>),
+    /// `/del`
+    Deleted(Vec<usize>),
+    /// `/undo` mit dem Namen des rückgängig gemachten Schritts
+    Undone(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TagKind {
+    Projects,
+    Contexts,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HelpRow {
+    pub name: &'static str,
+    pub aliases: &'static [&'static str],
+    pub usage: &'static str,
+    pub summary: &'static str,
 }
 
 pub trait Command {

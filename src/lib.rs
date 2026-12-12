@@ -6,6 +6,7 @@ pub mod config;
 pub mod due;
 pub mod filter;
 pub mod parser;
+pub mod present;
 pub mod render;
 pub mod repl;
 pub mod store;

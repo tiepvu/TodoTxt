@@ -1,6 +1,6 @@
 use anyhow::{Result, anyhow};
 
-use super::{Command, Context, Output};
+use super::{Change, Command, Context, Output};
 use crate::{due, parser};
 
 pub struct Add;
@@ -57,6 +57,6 @@ Beispiele:
         let mut doc = state.doc.clone();
         let n = doc.push_line(raw.clone());
         state.save(doc, format!("/add {text}"))?;
-        Ok(Output::Text(format!("+ {n} {}", state.renderer.raw_line(&raw, today))))
+        Ok(Output::Changed(Change::Added { num: n, raw }))
     }
 }

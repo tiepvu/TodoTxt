@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use super::{Command, Context, Output, parse_numbers};
+use super::{Change, Command, Context, Output, parse_numbers};
 
 pub struct Del;
 
@@ -31,14 +31,11 @@ Beispiele:
 
     fn run(&self, args: &str, ctx: &mut Context) -> Result<Output> {
         let nums = parse_numbers(args, &ctx.state.doc)?;
-        let today = ctx.state.today();
-        let preview: Vec<String> = nums
-            .iter()
-            .map(|n| format!("  {n} {}", ctx.state.renderer.raw_line(&ctx.state.doc.lines[n - 1].text, today)))
-            .collect();
-        ctx.ui.show(&preview.join("\n"));
+        let preview: Vec<(usize, String)> =
+            nums.iter().map(|n| (*n, ctx.state.doc.lines[n - 1].text.clone())).collect();
+        ctx.ui.show(&preview);
         if !ctx.ui.confirm("Löschen? [j/N] ") {
-            return Ok(Output::Text("Abgebrochen".into()));
+            return Ok(Output::Info("Abgebrochen".into()));
         }
         let state = &mut *ctx.state;
         let mut doc = state.doc.clone();
@@ -47,6 +44,6 @@ Beispiele:
         }
         let list: Vec<String> = nums.iter().map(|n| n.to_string()).collect();
         state.save(doc, format!("/del {}", list.join(" ")))?;
-        Ok(Output::Text(format!("Gelöscht: {}", list.join(", "))))
+        Ok(Output::Changed(Change::Deleted(nums)))
     }
 }

@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use super::{Command, Context, Output, parse_numbers};
+use super::{Change, Command, Context, Output, parse_numbers};
 use crate::parser;
 
 pub struct Done;
@@ -38,22 +38,22 @@ Beispiele:
         let nums = parse_numbers(args, &state.doc)?;
         let today = state.today();
         let mut doc = state.doc.clone();
-        let mut lines = Vec::new();
+        let mut items = Vec::new();
         let mut changed = Vec::new();
         for n in nums {
             let raw = doc.lines[n - 1].text.clone();
             if parser::parse(&raw).done {
-                lines.push(format!("{n} ist bereits erledigt"));
+                items.push((n, None));
                 continue;
             }
             let new = parser::mark_done(&raw, today);
-            lines.push(format!("✓ {n} {}", state.renderer.raw_line(&new, today)));
-            doc.set_text(n, new);
+            doc.set_text(n, new.clone());
+            items.push((n, Some(new)));
             changed.push(n.to_string());
         }
         if !changed.is_empty() {
             state.save(doc, format!("/done {}", changed.join(" ")))?;
         }
-        Ok(Output::Text(lines.join("\n")))
+        Ok(Output::Changed(Change::Done(items)))
     }
 }

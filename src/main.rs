@@ -84,7 +84,7 @@ fn main() -> ExitCode {
     }
     let color = terminal::use_color(args.plain, cfg.color);
 
-    let state = match State::open(store, cfg, color) {
+    let state = match State::open(store, cfg) {
         Ok(s) => s,
         Err(e) => return fail(format!("{e:#}")),
     };
@@ -94,7 +94,7 @@ fn main() -> ExitCode {
         println!("{} existiert noch nicht – wird beim ersten Speichern angelegt", file.display());
     }
 
-    match repl::run(state, config::history_path()) {
+    match repl::run(state, config::history_path(), color) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(format!("{e:#}")),
     }

@@ -5,7 +5,6 @@ use chrono::NaiveDate;
 
 use crate::config::Config;
 use crate::parser;
-use crate::render::Renderer;
 use crate::store::{Document, Store, fingerprint};
 use crate::task::Task;
 use crate::undo::{UndoStack, UndoStep};
@@ -17,7 +16,6 @@ pub struct State {
     pub fp: Option<u64>,
     pub config: Config,
     pub undo: UndoStack,
-    pub renderer: Renderer,
     /// Fest vorgegebenes „heute“ (Tests)
     pub today_override: Option<NaiveDate>,
     /// Per `/use` gesetztes Projekt, z. B. `+digra` (SPEC 6.2, Version 2)
@@ -25,14 +23,13 @@ pub struct State {
 }
 
 impl State {
-    pub fn open(store: Store, config: Config, color: bool) -> Result<State> {
+    pub fn open(store: Store, config: Config) -> Result<State> {
         let mut state = State {
             store,
             doc: Document::default(),
             fp: None,
             config,
             undo: UndoStack::default(),
-            renderer: Renderer { color },
             today_override: None,
             active_project: None,
         };

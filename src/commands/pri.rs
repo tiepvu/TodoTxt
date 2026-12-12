@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
 
-use super::{Command, Context, Output, parse_numbers};
+use super::{Change, Command, Context, Output, parse_numbers};
 use crate::parser;
 
 pub struct Pri;
@@ -55,7 +55,7 @@ Beispiele:
             bail!("{n} ist erledigt – Priorität nur bei offenen Aufgaben (sonst /edit {n})");
         }
         if task.priority == prio {
-            return Ok(Output::Text(match prio {
+            return Ok(Output::Info(match prio {
                 Some(p) => format!("{n} hat bereits Priorität {p}"),
                 None => format!("{n} hat keine Priorität"),
             }));
@@ -65,7 +65,6 @@ Beispiele:
         doc.set_text(n, new.clone());
         let label = format!("/pri {n} {}", prio.unwrap_or('-'));
         state.save(doc, label)?;
-        let today = state.today();
-        Ok(Output::Text(format!("~ {n} {}", state.renderer.raw_line(&new, today))))
+        Ok(Output::Changed(Change::Edited { num: n, raw: new }))
     }
 }

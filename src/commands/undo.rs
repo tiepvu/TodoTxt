@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
 
-use super::{Command, Context, Output};
+use super::{Change, Command, Context, Output};
 use crate::store::fingerprint;
 
 pub struct Undo;
@@ -33,7 +33,7 @@ nicht rückgängig machen und leert den Undo-Stapel."
             } else {
                 "Nichts rückgängig zu machen"
             };
-            return Ok(Output::Text(msg.into()));
+            return Ok(Output::Info(msg.into()));
         };
         let current = state.store.read_raw()?;
         if fingerprint(current.as_deref()) != step.after {
@@ -46,6 +46,6 @@ nicht rückgängig machen und leert den Undo-Stapel."
             None => state.store.remove()?,
         }
         state.reload()?;
-        Ok(Output::Text(format!("Rückgängig: {}", step.label)))
+        Ok(Output::Changed(Change::Undone(step.label)))
     }
 }

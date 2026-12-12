@@ -1,21 +1,9 @@
 use anyhow::Result;
 
 use super::{Command, Context, Output};
-use crate::app::State;
 use crate::{filter, view};
 
 pub struct Ls;
-
-/// Liste samt Fußzeile – auch von `/archive` verwendet.
-pub fn render_listing(state: &State, args: &str) -> Result<String> {
-    let today = state.today();
-    let f = filter::parse(args, today)?;
-    let listing = view::listing(state, &f)?;
-    let r = &state.renderer;
-    let mut out = r.list(&listing.entries, today);
-    out.push_str(&r.footer(listing.entries.len(), listing.total, listing.done_in_todo));
-    Ok(out)
-}
 
 impl Command for Ls {
     fn name(&self) -> &'static str {
@@ -58,6 +46,7 @@ Beispiele:
     }
 
     fn run(&self, args: &str, ctx: &mut Context) -> Result<Output> {
-        Ok(Output::Text(render_listing(ctx.state, args)?))
+        let f = filter::parse(args, ctx.state.today())?;
+        Ok(Output::Listing(view::listing(ctx.state, &f)?))
     }
 }

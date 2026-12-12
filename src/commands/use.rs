@@ -30,7 +30,7 @@ Beispiele:
     fn run(&self, args: &str, ctx: &mut Context) -> Result<Output> {
         let args = args.trim();
         if args.is_empty() {
-            return Ok(Output::Text(match ctx.state.active_project.take() {
+            return Ok(Output::Info(match ctx.state.active_project.take() {
                 Some(p) => format!("Aktives Projekt {p} aufgehoben"),
                 None => "Kein aktives Projekt".into(),
             }));
@@ -47,6 +47,6 @@ Beispiele:
             out.push_str(" (noch keine Aufgaben)");
         }
         ctx.state.active_project = Some(project);
-        Ok(Output::Text(out))
+        Ok(Output::Info(out))
     }
 }

@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
 
-use super::{Command, Context, Output};
+use super::{Command, Context, HelpRow, Output};
 
 pub struct Help;
 
@@ -31,33 +31,16 @@ Beispiele:
         let args = args.trim();
         if !args.is_empty() {
             return match ctx.registry.find(args) {
-                Some(c) => Ok(Output::Text(c.help().to_string())),
+                Some(c) => Ok(Output::HelpCommand { name: c.name(), text: c.help() }),
                 None => bail!("Unbekannter Befehl /{} – /help zeigt alle Befehle", args.trim_start_matches('/')),
             };
         }
-        let rows: Vec<(String, &str)> = ctx
+        let rows = ctx
             .registry
             .commands()
             .iter()
-            .map(|c| {
-                let mut names = format!("/{}", c.name());
-                for a in c.aliases() {
-                    names.push_str(&format!(", /{a}"));
-                }
-                if !c.usage().is_empty() {
-                    names.push(' ');
-                    names.push_str(c.usage());
-                }
-                (names, c.summary())
-            })
+            .map(|c| HelpRow { name: c.name(), aliases: c.aliases(), usage: c.usage(), summary: c.summary() })
             .collect();
-        let width = rows.iter().map(|(n, _)| n.chars().count()).max().unwrap_or(0);
-        let mut out = String::from("Freitext ohne / fügt eine Aufgabe hinzu. Nummern = Zeilennummern in todo.txt.\n\n");
-        for (names, summary) in rows {
-            let pad = width - names.chars().count();
-            out.push_str(&format!("  {names}{}  {summary}\n", " ".repeat(pad)));
-        }
-        out.push_str("\n/help <befehl> zeigt Details, z. B. /help ls · Strg+D beendet");
-        Ok(Output::Text(out))
+        Ok(Output::HelpOverview(rows))
     }
 }

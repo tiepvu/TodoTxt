@@ -9,7 +9,12 @@ use tempfile::TempDir;
 use todo::app::State;
 use todo::commands::{Output, Prompter, Registry, execute, parse_numbers};
 use todo::config::Config;
+use todo::present::{present, preview};
+use todo::render::Renderer;
 use todo::store::{Document, Store};
+
+/// Textausgabe wie in der REPL ohne Farben – beweist, dass die CLI-Ausgabe gleich bleibt.
+const PLAIN: Renderer = Renderer { color: false };
 
 #[derive(Default)]
 struct TestUi {
@@ -19,8 +24,8 @@ struct TestUi {
 }
 
 impl Prompter for TestUi {
-    fn show(&mut self, text: &str) {
-        self.shown.push(text.to_string());
+    fn show(&mut self, lines: &[(usize, String)]) {
+        self.shown.push(preview(lines, &PLAIN, NaiveDate::from_ymd_opt(2026, 11, 21).unwrap()));
     }
     fn confirm(&mut self, _question: &str) -> bool {
         self.confirms.pop_front().expect("unerwartete Rückfrage")
@@ -48,7 +53,7 @@ impl Env {
 
     fn open(dir: TempDir) -> Env {
         let store = Store::new(dir.path().join("todo.txt"));
-        let mut state = State::open(store, Config::default(), false).unwrap();
+        let mut state = State::open(store, Config::default()).unwrap();
         state.today_override = NaiveDate::from_ymd_opt(2026, 11, 21);
         Env { dir, state, ui: TestUi::default(), registry: Registry::new() }
     }
@@ -62,9 +67,9 @@ impl Env {
     }
 
     fn ok(&mut self, line: &str) -> String {
+        let today = self.state.today();
         match self.run(line) {
-            Ok(Output::Text(t)) => t,
-            Ok(other) => panic!("{line}: {other:?}"),
+            Ok(out) => present(&out, &PLAIN, today).unwrap_or_else(|| panic!("{line}: kein Text, bekam {out:?}")),
             Err(e) => panic!("{line}: {e:#}"),
         }
     }
