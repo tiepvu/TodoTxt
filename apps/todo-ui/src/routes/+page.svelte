@@ -502,7 +502,9 @@
         break;
       }
       case "n":
-        cmd = activeProject ? "" : "";
+        // Neue Aufgabe: leere Zeile. Ein angefangener Befehl („/…“) wird verworfen,
+        // ein angefangener Aufgabentext bleibt stehen.
+        if (cmd.trimStart().startsWith("/")) cmd = "";
         await focusCmd();
         break;
       default:
@@ -596,9 +598,9 @@
     if (view === "projects") return ["Projekte", "", [["← → ↑ ↓", "wählen"], ["Enter", "Aufgaben des Projekts"], ["a", "aktiv setzen (/use)"], ["n", "neue Aufgabe im Projekt"], ["/", "Befehlszeile"]]];
     if (view === "calendar")
       return ["Kalender", "", [["← →", "Tag"], ["↑ ↓", "Woche"], ["Bild ↑ ↓", "Monat"], ["h", "heute"], ["n", "neu an diesem Tag"], ["m", "markierte Aufgabe hierher"], ["Enter", "als Liste"], ["/", "Befehlszeile"]]];
-    const k: [string, string][] = [["j k", "bewegen"], ["x", "erledigt"], ["e", "bearbeiten"], ["p", "Priorität"], ["t", "Fälligkeit"], ["d", "löschen"]];
+    const k: [string, string][] = [["n", "neue Aufgabe"], ["j k", "bewegen"], ["x", "erledigt"], ["e", "bearbeiten"], ["p", "Priorität"], ["t", "Fälligkeit"], ["d", "löschen"]];
     if (view === "list") k.push(["f", "Filter"], ["Tab", "Reiter"]);
-    k.push(["/", "Befehlszeile"], ["u", "Undo"], ["?", "Hilfe"]);
+    k.push(["/", "Befehl"], ["u", "Undo"], ["?", "Hilfe"]);
     return [view === "list" ? "Liste" : "Agenda", "", k];
   });
 

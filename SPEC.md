@@ -656,7 +656,7 @@ Jede Funktion der App ist ohne Maus erreichbar. Die Maus ist eine Ergänzung, ni
 
 | Bereich | Hinein | Heraus |
 |---|---|---|
-| Befehlszeile (Fokus beim Start) | `/` aus der Liste – beginnt gleich den Befehl, die Zeile enthält danach `/` (ein vorhandener Entwurf bleibt unverändert); `:` springt nur hinein | `Esc` → Liste |
+| Befehlszeile (Fokus beim Start) | `n` für eine neue Aufgabe (leere Zeile), `/` für einen Befehl (die Zeile enthält danach `/`; ein vorhandener Entwurf bleibt unverändert), `:` springt nur hinein | `Esc` → Liste |
 | Liste bzw. Inhalt der Ansicht | `Esc` aus der Befehlszeile | `/` → Befehlszeile |
 | Filterfeld (Ansicht Liste) | `f` | `Enter` oder `Esc` → Liste |
 | Dialog, Datumswähler | öffnen sich selbst | `Esc` → vorheriger Bereich |
@@ -683,7 +683,7 @@ Jede Funktion der App ist ohne Maus erreichbar. Die Maus ist eine Ergänzung, ni
 | `t` | Fälligkeit ändern: öffnet den Datumswähler (12.4), Ergebnis wie `/edit` |
 | `d` | `/del Nr` mit Rückfrage |
 | `u` | `/undo` |
-| `n` | neue Aufgabe: Fokus in die Befehlszeile, in der Projektansicht mit vorbelegtem `+projekt` |
+| `n` | neue Aufgabe: Fokus in eine leere Befehlszeile (ein angefangener Aufgabentext bleibt stehen, ein angefangener Befehl wird verworfen); in Projekten mit vorbelegtem `+projekt`, im Kalender mit `due:` des gewählten Tages |
 
 ### 12.3 Ansichten
 
