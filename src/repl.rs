@@ -1,24 +1,32 @@
 //! Eingabeschleife mit History und Tab-Vervollständigung (SPEC 5.2).
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+
+use chrono::NaiveDate;
 
 use rustyline::completion::{Completer, Pair};
 use rustyline::error::ReadlineError;
 use rustyline::highlight::Highlighter;
-use rustyline::hint::Hinter;
+use rustyline::hint::{Hint, Hinter};
 use rustyline::history::DefaultHistory;
 use rustyline::validate::Validator;
 use rustyline::{CompletionType, Config, Editor, Helper};
 
 use crate::app::State;
 use crate::commands::{Output, Prompter, Registry, execute};
+use crate::config::StartView;
+use crate::due;
 
-/// Vervollständigt Befehle (am Zeilenanfang), `+projekte` und `@kontexte`.
+/// Vervollständigt Befehle (am Zeilenanfang), `+projekte` und `@kontexte` und zeigt
+/// bei relativer Fälligkeit das Datum als Hinweis (SPEC 5.2).
 #[derive(Default)]
 pub struct ReplHelper {
     commands: Vec<String>,
     tokens: Vec<String>,
+    today: Option<NaiveDate>,
+    color: bool,
 }
 
 impl ReplHelper {
@@ -30,6 +38,8 @@ impl ReplHelper {
             set.extend(t.contexts);
         }
         self.tokens = set.into_iter().collect();
+        self.today = Some(state.today());
+        self.color = state.renderer.color;
     }
 }
 
@@ -54,10 +64,42 @@ impl Completer for ReplHelper {
     }
 }
 
-impl Hinter for ReplHelper {
-    type Hint = String;
+/// Nur zur Anzeige – Pfeil rechts übernimmt den Hinweis nicht in die Zeile.
+pub struct DueHint(String);
+
+impl Hint for DueHint {
+    fn display(&self) -> &str {
+        &self.0
+    }
+    fn completion(&self) -> Option<&str> {
+        None
+    }
 }
-impl Highlighter for ReplHelper {}
+
+/// Hinweis für `due:fr` o. Ä. direkt vor dem Cursor am Zeilenende, z. B. `  → Fr 18.12.`.
+pub fn due_hint(line: &str, pos: usize, today: NaiveDate) -> Option<String> {
+    if pos != line.len() {
+        return None;
+    }
+    let word = line[..pos].rsplit(char::is_whitespace).next()?;
+    let value = word.strip_prefix("due:")?;
+    let date = due::resolve_relative(value, today)?;
+    Some(format!("  → {}", due::day_label(date)))
+}
+
+impl Hinter for ReplHelper {
+    type Hint = DueHint;
+
+    fn hint(&self, line: &str, pos: usize, _ctx: &rustyline::Context<'_>) -> Option<DueHint> {
+        due_hint(line, pos, self.today?).map(DueHint)
+    }
+}
+
+impl Highlighter for ReplHelper {
+    fn highlight_hint<'h>(&self, hint: &'h str) -> Cow<'h, str> {
+        if self.color { Cow::Owned(format!("\x1b[90m{hint}\x1b[0m")) } else { Cow::Borrowed(hint) }
+    }
+}
 impl Validator for ReplHelper {}
 impl Helper for ReplHelper {}
 
@@ -100,6 +142,22 @@ pub fn run(mut state: State, history: Option<PathBuf>) -> anyhow::Result<()> {
         let _ = editor.load_history(path);
     }
 
+    // Startansicht (SPEC 5.1)
+    let start = match state.config.start_view {
+        StartView::Agenda => Some("/agenda"),
+        StartView::Ls => Some("/ls"),
+        StartView::None => None,
+    };
+    if let Some(cmd) = start {
+        println!();
+        let mut ui = EditorPrompter { editor: &mut editor };
+        match execute(&registry, cmd, &mut state, &mut ui) {
+            Ok(Output::Text(text)) => println!("{text}"),
+            Ok(_) => {}
+            Err(e) => println!("{}", state.renderer.error(&format!("Fehler: {e:#}"))),
+        }
+    }
+
     loop {
         let line = match editor.readline(&state.prompt()) {
             Ok(line) => line,
@@ -135,5 +193,21 @@ fn save_history(editor: &mut ReplEditor, path: Option<&PathBuf>) {
             let _ = std::fs::create_dir_all(dir);
         }
         let _ = editor.save_history(path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hint_only_for_relative_due_at_line_end() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 12).unwrap();
+        let line = "Steuer +privat due:fr";
+        assert_eq!(due_hint(line, line.len(), today).as_deref(), Some("  → Fr 18.12."));
+        assert_eq!(due_hint(line, 3, today), None);
+        assert_eq!(due_hint("x due:2026-12-18", 16, today), None);
+        assert_eq!(due_hint("x due:bald", 10, today), None);
+        assert_eq!(due_hint("x due:", 6, today), None);
     }
 }

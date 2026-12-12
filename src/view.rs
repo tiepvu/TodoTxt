@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 
 use anyhow::Result;
+use chrono::{Days, NaiveDate};
 
 use crate::app::State;
 use crate::config::SortKey;
@@ -34,13 +35,81 @@ pub fn listing(state: &State, filter: &Filter) -> Result<Listing> {
     }
     let base: Vec<Entry> = pool.into_iter().filter(|e| filter.status.accepts(&e.task)).collect();
     let total = base.len();
-    // Aktives Projekt wirkt wie ein zusätzlicher +projekt-Filter, außer bei `*` (SPEC 6.2 /use)
-    let active = state.active_project.as_ref().filter(|_| !filter.ignore_active).map(|p| p.to_lowercase());
-    let in_active = |t: &Task| active.as_ref().is_none_or(|p| t.projects.iter().any(|x| x.to_lowercase() == *p));
-    let mut entries: Vec<Entry> =
-        base.into_iter().filter(|e| in_active(&e.task) && filter.matches_terms(&e.task)).collect();
+    let mut entries: Vec<Entry> = base.into_iter().filter(|e| in_scope(state, filter, &e.task)).collect();
     sort(&mut entries, &state.config.default_sort);
     Ok(Listing { entries, total, done_in_todo })
+}
+
+/// Filterbegriffe plus aktives Projekt, das wie ein zusätzlicher +projekt-Filter wirkt,
+/// außer bei `*` (SPEC 6.2 /use).
+fn in_scope(state: &State, filter: &Filter, t: &Task) -> bool {
+    let in_active = match state.active_project.as_ref().filter(|_| !filter.ignore_active) {
+        Some(p) => {
+            let p = p.to_lowercase();
+            t.projects.iter().any(|x| x.to_lowercase() == p)
+        }
+        None => true,
+    };
+    in_active && filter.matches_terms(t)
+}
+
+/// Ergebnis von `/agenda` (SPEC 6.2).
+#[derive(Debug, Clone)]
+pub struct Agenda {
+    /// Fälligkeit vor heute
+    pub overdue: Vec<Entry>,
+    /// heute und die folgenden Tage, je Tag (auch leere Tage)
+    pub days: Vec<(NaiveDate, Vec<Entry>)>,
+    /// offene Aufgaben in todo.txt ohne Filter (`12 offen`)
+    pub open_total: usize,
+    /// erledigte Aufgaben, die noch in todo.txt stehen
+    pub done_in_todo: usize,
+}
+
+impl Agenda {
+    pub fn due_count(&self) -> usize {
+        self.overdue.len() + self.days.iter().map(|(_, e)| e.len()).sum::<usize>()
+    }
+
+    /// Letzter Tag der Agenda
+    pub fn until(&self) -> Option<NaiveDate> {
+        self.days.last().map(|(d, _)| *d)
+    }
+}
+
+/// Offene Aufgaben aus todo.txt mit Fälligkeit bis `today + days - 1`, nach Tagen gruppiert.
+pub fn agenda(state: &State, filter: &Filter, days: u8) -> Agenda {
+    let today = state.today();
+    let mut open_total = 0;
+    let mut done_in_todo = 0;
+    let mut overdue = Vec::new();
+    let mut by_day: Vec<(NaiveDate, Vec<Entry>)> = (0..u64::from(days.max(1)))
+        .filter_map(|i| today.checked_add_days(Days::new(i)))
+        .map(|d| (d, Vec::new()))
+        .collect();
+    for (n, task) in state.tasks() {
+        if task.done {
+            done_in_todo += 1;
+            continue;
+        }
+        open_total += 1;
+        let Some(due) = task.due else { continue };
+        if !in_scope(state, filter, &task) {
+            continue;
+        }
+        let entry = Entry { num: Some(n), task };
+        if due < today {
+            overdue.push(entry);
+        } else if let Some((_, list)) = by_day.iter_mut().find(|(d, _)| *d == due) {
+            list.push(entry);
+        }
+    }
+    let keys = [SortKey::Priority, SortKey::Due, SortKey::Created];
+    sort(&mut overdue, &keys);
+    for (_, list) in &mut by_day {
+        sort(list, &keys);
+    }
+    Agenda { overdue, days: by_day, open_total, done_in_todo }
 }
 
 /// Stabil: bei Gleichstand bleibt die Reihenfolge der Datei (todo.txt vor done.txt).

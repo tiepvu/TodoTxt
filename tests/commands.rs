@@ -476,3 +476,116 @@ fn help_lists_version_2_commands() {
         assert!(out.contains(c), "{c} fehlt in:\n{out}");
     }
 }
+
+// ---------- Version 3: relative Fälligkeit ----------
+
+#[test]
+fn add_resolves_relative_due() {
+    // heute = Sa 2026-11-21
+    let mut env = Env::new(Some(""));
+    assert_eq!(env.ok("Steuer abgeben +privat due:fr"), "+ 1 2026-11-21 Steuer abgeben +privat due:2026-11-27");
+    assert_eq!(env.ok("A due:morgen  B"), "+ 2 2026-11-21 A due:2026-11-22  B");
+    assert_eq!(env.ok("C due:2026-12-24"), "+ 3 2026-11-21 C due:2026-12-24");
+    let err = env.err("D due:bald");
+    assert!(err.starts_with("Ungültige Fälligkeit „due:bald“"), "{err}");
+    assert_eq!(
+        env.file(),
+        "2026-11-21 Steuer abgeben +privat due:2026-11-27\n2026-11-21 A due:2026-11-22  B\n2026-11-21 C due:2026-12-24\n"
+    );
+    assert_eq!(env.ok("/undo"), "Rückgängig: /add C due:2026-12-24");
+}
+
+#[test]
+fn edit_resolves_relative_due() {
+    let mut env = Env::new(Some("(B) 2026-11-20 Login due:2026-11-27\n"));
+    env.ui.edits.push_back(Some("(B) 2026-11-20 Login due:mo".into()));
+    assert_eq!(env.ok("/edit 1"), "~ 1 (B) 2026-11-20 Login due:2026-11-23");
+    assert_eq!(env.file(), "(B) 2026-11-20 Login due:2026-11-23\n");
+
+    env.ui.edits.push_back(Some("(B) 2026-11-20 Login due:quatsch".into()));
+    assert!(env.err("/edit 1").contains("Ungültige Fälligkeit"));
+    assert_eq!(env.file(), "(B) 2026-11-20 Login due:2026-11-23\n");
+
+    // Relative Angabe, die zum selben Datum führt → keine Änderung, kein Undo-Schritt
+    env.ui.edits.push_back(Some("(B) 2026-11-20 Login due:2d".into()));
+    assert_eq!(env.ok("/edit 1"), "Keine Änderung");
+    assert_eq!(env.state.undo.len(), 1);
+}
+
+// ---------- Version 3: /agenda ----------
+
+const AGENDA_FILE: &str = "\
+(A) 2026-11-10 Überfällig alt +todo due:2026-11-15
+2026-11-19 Heute ohne Prio @büro due:2026-11-21
+(A) 2026-11-20 Heute A +digra due:2026-11-21
+(B) 2026-11-01 Übermorgen +batterypass due:2026-11-23
+Ohne Fälligkeit +digra
+2026-11-01 Später due:2026-11-30
+x 2026-11-20 Erledigt due:2026-11-21
+(C) Überfällig neu +digra due:2026-11-20
+";
+
+#[test]
+fn agenda_groups_by_day() {
+    let mut env = Env::new(Some(AGENDA_FILE));
+    let out = env.ok("/agenda");
+    assert_eq!(
+        out,
+        "\
+Überfällig
+1 (A) Überfällig alt +todo due:2026-11-15
+8 (C) Überfällig neu +digra due:2026-11-20
+
+Heute · Sa 21.11.
+3 (A) Heute A +digra due:2026-11-21
+2     Heute ohne Prio @büro due:2026-11-21
+
+Morgen · So 22.11.
+      – nichts fällig –
+
+Übermorgen · Mo 23.11.
+4 (B) Übermorgen +batterypass due:2026-11-23
+
+5 fällig bis Mo 23.11. · 7 offen · /ls zeigt alle · 1 erledigt – /archive räumt auf"
+    );
+}
+
+#[test]
+fn agenda_filters_days_and_active_project() {
+    let mut env = Env::new(Some(AGENDA_FILE));
+    let out = env.ok("/ag +digra");
+    assert!(out.contains("3 (A) Heute A") && out.contains("8 (C)"), "{out}");
+    assert!(!out.contains("Überfällig alt") && !out.contains("Ohne Fälligkeit"), "{out}");
+    assert!(out.contains("2 fällig bis"), "{out}");
+
+    env.ok("/use todo");
+    let out = env.ok("/agenda");
+    assert!(out.contains("Überfällig alt") && !out.contains("Heute A"), "{out}");
+    assert!(env.ok("/agenda *").contains("Heute A"));
+    env.ok("/use");
+
+    env.state.config.agenda_days = 1;
+    let out = env.ok("/agenda");
+    assert!(!out.contains("Morgen") && out.ends_with("4 fällig bis Sa 21.11. · 7 offen · /ls zeigt alle · 1 erledigt – /archive räumt auf"), "{out}");
+
+    env.state.config.agenda_days = 10;
+    let out = env.ok("/agenda");
+    assert!(out.contains("Mo 30.11.\n6     Später due:2026-11-30"), "{out}");
+    assert!(out.contains("Di 24.11.\n      – nichts fällig –"), "{out}");
+}
+
+#[test]
+fn agenda_empty_and_status_rejected() {
+    let mut env = Env::new(Some("Ohne Fälligkeit\n"));
+    let out = env.ok("/agenda");
+    assert!(!out.contains("Überfällig"), "{out}");
+    assert!(out.ends_with("Nichts fällig bis Mo 23.11. · 1 offen · /ls zeigt alle"), "{out}");
+    assert_eq!(env.err("/agenda status:all"), "status: geht nur mit /ls");
+}
+
+#[test]
+fn help_lists_agenda() {
+    let mut env = Env::new(Some(""));
+    assert!(env.ok("/help").contains("/agenda"));
+    assert!(env.ok("/help ag").contains("agenda_days"));
+}

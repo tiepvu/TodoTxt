@@ -3,6 +3,7 @@
 pub mod app;
 pub mod commands;
 pub mod config;
+pub mod due;
 pub mod filter;
 pub mod parser;
 pub mod render;

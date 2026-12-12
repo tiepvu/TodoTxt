@@ -3,8 +3,9 @@
 use chrono::NaiveDate;
 use owo_colors::OwoColorize;
 
+use crate::due::day_label;
 use crate::parser::{parse, parse_date, take_priority};
-use crate::view::Entry;
+use crate::view::{Agenda, Entry};
 
 #[derive(Debug, Clone, Copy)]
 enum Style {
@@ -116,7 +117,46 @@ impl Renderer {
 
     /// Liste mit rechtsbündigen Nummern und Spalte für Status bzw. Priorität.
     pub fn list(&self, entries: &[Entry], today: NaiveDate) -> String {
-        let width = entries.iter().filter_map(|e| e.num).map(|n| n.to_string().len()).max().unwrap_or(1);
+        self.list_with_width(entries, today, num_width(entries.iter()))
+    }
+
+    /// `/agenda`: Gruppen Überfällig, Heute, Morgen, … mit gemeinsamer Nummernbreite (SPEC 6.2).
+    pub fn agenda(&self, agenda: &Agenda, today: NaiveDate) -> String {
+        let all = agenda.overdue.iter().chain(agenda.days.iter().flat_map(|(_, e)| e.iter()));
+        let width = num_width(all);
+        let mut groups: Vec<String> = Vec::new();
+        if !agenda.overdue.is_empty() {
+            let head = self.paint("Überfällig", Style::Red);
+            groups.push(format!("{head}\n{}", self.list_with_width(&agenda.overdue, today, width)));
+        }
+        for (i, (day, entries)) in agenda.days.iter().enumerate() {
+            let head = match i {
+                0 => format!("Heute · {}", day_label(*day)),
+                1 => format!("Morgen · {}", day_label(*day)),
+                2 => format!("Übermorgen · {}", day_label(*day)),
+                _ => day_label(*day),
+            };
+            let body = if entries.is_empty() {
+                format!("{}– nichts fällig –\n", " ".repeat(width + 5))
+            } else {
+                self.list_with_width(entries, today, width)
+            };
+            groups.push(format!("{head}\n{body}"));
+        }
+        let until = agenda.until().map(day_label).unwrap_or_default();
+        let mut foot = match agenda.due_count() {
+            0 => format!("Nichts fällig bis {until}"),
+            n => format!("{n} fällig bis {until}"),
+        };
+        foot.push_str(&format!(" · {} offen · /ls zeigt alle", agenda.open_total));
+        if agenda.done_in_todo > 0 {
+            foot.push_str(&format!(" · {} erledigt – /archive räumt auf", agenda.done_in_todo));
+        }
+        groups.push(foot);
+        groups.join("\n")
+    }
+
+    fn list_with_width(&self, entries: &[Entry], today: NaiveDate, width: usize) -> String {
         let mut out = String::new();
         for e in entries {
             let num = match e.num {
@@ -145,6 +185,10 @@ impl Renderer {
         }
         s
     }
+}
+
+fn num_width<'a>(entries: impl Iterator<Item = &'a Entry>) -> usize {
+    entries.filter_map(|e| e.num).map(|n| n.to_string().len()).max().unwrap_or(1)
 }
 
 #[cfg(test)]

@@ -10,12 +10,26 @@ pub enum SortKey {
     Created,
 }
 
+/// Was nach dem Start gezeigt wird (SPEC 5.1, 9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StartView {
+    #[default]
+    Agenda,
+    Ls,
+    None,
+}
+
+pub const AGENDA_DAYS_DEFAULT: u8 = 3;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub file: Option<PathBuf>,
     pub date_on_add: bool,
     pub color: bool,
     pub default_sort: Vec<SortKey>,
+    pub start_view: StartView,
+    /// Tage in `/agenda` ab heute, heute mitgezählt (1–14)
+    pub agenda_days: u8,
 }
 
 impl Default for Config {
@@ -25,6 +39,8 @@ impl Default for Config {
             date_on_add: true,
             color: true,
             default_sort: vec![SortKey::Priority, SortKey::Due, SortKey::Created],
+            start_view: StartView::Agenda,
+            agenda_days: AGENDA_DAYS_DEFAULT,
         }
     }
 }
@@ -113,6 +129,21 @@ pub fn parse(text: &str) -> Result<(Config, Vec<String>), String> {
                     "`default_sort` erlaubt nur \"priority\", \"due\", \"created\" – Standard wird verwendet".into(),
                 ),
             },
+            "start_view" => match value.as_str() {
+                Some("agenda") => cfg.start_view = StartView::Agenda,
+                Some("ls") => cfg.start_view = StartView::Ls,
+                Some("none") => cfg.start_view = StartView::None,
+                _ => warnings
+                    .push("`start_view` erlaubt nur \"agenda\", \"ls\", \"none\" – Standard \"agenda\"".into()),
+            },
+            "agenda_days" => match value.as_integer() {
+                Some(n @ 1..=14) => cfg.agenda_days = n as u8,
+                _ => warnings.push(format!(
+                    "`agenda_days` muss eine Zahl von 1 bis 14 sein – Standard {AGENDA_DAYS_DEFAULT}"
+                )),
+            },
+            // Einstellungen der Desktop-App; die CLI überspringt sie ohne Warnung (SPEC 9)
+            "app" => {}
             other => warnings.push(format!("unbekannter Eintrag `{other}` wird ignoriert")),
         }
     }
@@ -155,6 +186,22 @@ mod tests {
         assert_eq!(w.len(), 3);
         let (_, w) = parse("das ist kein toml").unwrap();
         assert_eq!(w.len(), 1);
+    }
+
+    #[test]
+    fn start_view_agenda_days_and_app_table() {
+        let text = "start_view = \"ls\"\nagenda_days = 7\n\n[app]\ntheme = \"dunkel\"\nfont_size = 16\n";
+        let (c, w) = parse(text).unwrap();
+        assert_eq!(c.start_view, StartView::Ls);
+        assert_eq!(c.agenda_days, 7);
+        assert!(w.is_empty(), "{w:?}");
+
+        let (c, w) = parse("start_view = \"kalender\"\nagenda_days = 0\n").unwrap();
+        assert_eq!(c.start_view, StartView::Agenda);
+        assert_eq!(c.agenda_days, AGENDA_DAYS_DEFAULT);
+        assert_eq!(w.len(), 2);
+        let (c, w) = parse("agenda_days = 15").unwrap();
+        assert_eq!((c.agenda_days, w.len()), (AGENDA_DAYS_DEFAULT, 1));
     }
 
     #[test]

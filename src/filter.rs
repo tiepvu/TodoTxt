@@ -1,8 +1,9 @@
 //! Filtersyntax (SPEC 7).
 
 use anyhow::{Result, anyhow};
-use chrono::{Days, Months, NaiveDate};
+use chrono::NaiveDate;
 
+use crate::due;
 use crate::parser::parse_date;
 use crate::task::Task;
 
@@ -178,20 +179,7 @@ fn resolve_date(field: &str, value: &str, today: NaiveDate) -> Option<NaiveDate>
     if let Some(d) = parse_date(value) {
         return Some(d);
     }
-    let unit = value.chars().last()?;
-    let n: u32 = value[..value.len() - unit.len_utf8()].parse().ok()?;
-    let future = field == "due";
-    match unit {
-        'd' | 'w' => {
-            let days = Days::new(u64::from(n) * if unit == 'w' { 7 } else { 1 });
-            if future { today.checked_add_days(days) } else { today.checked_sub_days(days) }
-        }
-        'm' => {
-            let months = Months::new(n);
-            if future { today.checked_add_months(months) } else { today.checked_sub_months(months) }
-        }
-        _ => None,
-    }
+    due::offset(value, today, field == "due")
 }
 
 fn has_token(tokens: &[String], wanted: &str) -> bool {

@@ -1,7 +1,7 @@
 use anyhow::{Result, anyhow};
 
 use super::{Command, Context, Output};
-use crate::parser;
+use crate::{due, parser};
 
 pub struct Add;
 
@@ -27,10 +27,13 @@ Hängt die Aufgabe als neue Zeile ans Ende von todo.txt und gibt ihre Nummer aus
 - Text, der mit „x “ beginnt, wird abgelehnt (würde als erledigt gelten).
 - Aufgaben, die mit / beginnen, nur über /add erfassen.
 - Ist per /use ein Projekt aktiv und enthält der Text kein +projekt, wird es angehängt.
+- due: darf relativ sein und wird als Datum gespeichert: heute, morgen, übermorgen,
+  mo–so (nächster nach heute), 3d, 2w, 1m, oder 1–31 (nächster Tag mit dieser Nummer).
 
 Beispiele:
   Login-Bug fixen +digra @rechner
   (A) Release vorbereiten due:2026-12-01
+  Steuer abgeben +privat due:fr
   /add /etc/hosts prüfen"
     }
 
@@ -41,7 +44,9 @@ Beispiele:
         }
         let state = &mut *ctx.state;
         let today = state.today();
-        let mut raw = parser::build_add(text, today, state.config.date_on_add).map_err(|e| anyhow!(e))?;
+        let raw = parser::build_add(text, today, state.config.date_on_add).map_err(|e| anyhow!(e))?;
+        // Relative Fälligkeit wie due:fr wird als Datum gespeichert (SPEC 6.3)
+        let mut raw = due::normalize_line(&raw, today)?;
         // Aktives Projekt nur, wenn der Text gar kein +projekt enthält (SPEC 6.2)
         if let Some(p) = &state.active_project
             && parser::parse(&raw).projects.is_empty()

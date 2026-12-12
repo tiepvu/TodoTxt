@@ -6,6 +6,7 @@ use crate::app::State;
 use crate::store::Document;
 
 mod add;
+pub mod agenda;
 mod archive;
 mod del;
 mod done;
@@ -72,7 +73,7 @@ impl Default for Registry {
 }
 
 impl Registry {
-    /// Befehle der Versionen 1 und 2, in der Reihenfolge der Hilfe.
+    /// Befehle der Versionen 1 bis 3, in der Reihenfolge der Hilfe.
     pub fn new() -> Self {
         Registry {
             commands: vec![
@@ -87,6 +88,7 @@ impl Registry {
                 Box::new(r#use::Use),
                 Box::new(tags::Projects),
                 Box::new(tags::Contexts),
+                Box::new(agenda::Agenda),
                 Box::new(help::Help),
                 Box::new(quit::Quit),
             ],

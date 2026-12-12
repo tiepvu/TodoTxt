@@ -1,6 +1,7 @@
 use anyhow::{Result, bail};
 
 use super::{Command, Context, Output, parse_numbers};
+use crate::due;
 
 pub struct Edit;
 
@@ -21,7 +22,8 @@ impl Command for Edit {
         "/edit Nr  ·  Kurz: /e
 
 Zeigt die vollständige Zeile – inkl. x, Priorität und Datumsangaben – zum Bearbeiten.
-Enter speichert, Strg+C bricht ab. Der neue Text ersetzt die Zeile unverändert.
+Enter speichert, Strg+C bricht ab. Der neue Text ersetzt die Zeile unverändert –
+nur ein relatives due: (z. B. due:fr) wird als Datum gespeichert.
 Um eine Erledigung zurückzunehmen, „x Datum “ am Anfang entfernen.
 
 Beispiel:
@@ -47,6 +49,11 @@ Beispiel:
         }
         if new.trim().is_empty() {
             bail!("Leerer Text – zum Löschen /del verwenden");
+        }
+        // Einzige Ausnahme von „1:1“: relative Fälligkeit wird zum Datum (SPEC 6.3)
+        let new = due::normalize_line(&new, ctx.state.today())?;
+        if new == old {
+            return Ok(Output::Text("Keine Änderung".into()));
         }
         let state = &mut *ctx.state;
         let mut doc = state.doc.clone();
