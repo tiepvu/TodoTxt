@@ -18,6 +18,8 @@ use crate::{due, parser};
 
 /// Antworten auf Rückfragen eines Befehls, falls schon bekannt.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize))]
 pub struct Answers {
     /// Ja/Nein, z. B. bei `/del` und `/archive`
     pub confirm: Option<bool>,
@@ -26,6 +28,8 @@ pub struct Answers {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type", content = "data"))]
 pub enum Question {
     /// Ja/Nein mit den betroffenen Zeilen (Nummer, Rohtext)
     Confirm { preview: Vec<(usize, String)>, question: String },
@@ -34,6 +38,8 @@ pub enum Question {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type", content = "data"))]
 pub enum Reply {
     Done(Output),
     Ask(Question),
@@ -75,6 +81,7 @@ impl Prompter for ScriptedPrompter<'_> {
 
 /// Eine Zeile, wie sie gelesen wird – für die Vorschau im Bearbeiten-Modus (SPEC 12.6).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct LinePreview {
     /// Die Zeile, wie sie gespeichert würde (relative Fälligkeit aufgelöst)
     pub raw: String,
@@ -85,6 +92,7 @@ pub struct LinePreview {
 
 /// Ein Befehl für den Hilfe-Bereich (SPEC 12.5).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct HelpEntry {
     pub name: &'static str,
     pub aliases: &'static [&'static str],

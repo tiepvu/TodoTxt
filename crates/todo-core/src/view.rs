@@ -12,6 +12,7 @@ use crate::parser;
 use crate::task::Task;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Entry {
     /// Zeilennummer in todo.txt; `None` für Einträge aus done.txt
     pub num: Option<usize>,
@@ -19,6 +20,7 @@ pub struct Entry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Listing {
     pub entries: Vec<Entry>,
     /// Größe der Grundmenge ohne Filterbegriffe (`m` in „n von m“)
@@ -55,6 +57,7 @@ fn in_scope(state: &State, filter: &Filter, t: &Task) -> bool {
 
 /// Ergebnis von `/agenda` (SPEC 6.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Agenda {
     /// Fälligkeit vor heute
     pub overdue: Vec<Entry>,

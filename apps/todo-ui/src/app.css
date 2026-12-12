@@ -1,0 +1,184 @@
+/* Farben und Grundstil der App (SPEC 12.7). Dunkel als Standard, hell per data-theme.
+   Keine Web-Fonts aus dem Netz: Inter/JetBrains Mono, wenn installiert, sonst Systemschrift. */
+:root {
+  --bg: #111318;
+  --panel: #171a20;
+  --panel2: #1c1f26;
+  --input: #0b0d11;
+  --line: #2a2e37;
+  --line2: #3a3f4a;
+  --text: #e3e6eb;
+  --strong: #ffffff;
+  --muted: #8f96a1;
+  --faint: #5c626c;
+  --sel: #1d2433;
+  --blue: #6cb6ff;
+  --blue-ring: rgba(108, 182, 255, 0.35);
+  --on-blue: #0b0d11;
+  --cyan: #5fd0d6;
+  --green: #99c794;
+  --green-bg: rgba(153, 199, 148, 0.14);
+  --green-line: rgba(153, 199, 148, 0.5);
+  --red: #f2777a;
+  --red-bg: rgba(242, 119, 122, 0.14);
+  --red-ring: rgba(242, 119, 122, 0.3);
+  --yellow: #e6c07b;
+  --yellow-bg: rgba(230, 192, 123, 0.14);
+  --yellow-line: rgba(230, 192, 123, 0.6);
+  --yellow-ring: rgba(230, 192, 123, 0.3);
+  color-scheme: dark;
+}
+
+:root[data-theme="hell"] {
+  --bg: #f7f7f5;
+  --panel: #eeeeeb;
+  --panel2: #ffffff;
+  --input: #ffffff;
+  --line: #d9d9d4;
+  --line2: #c4c4be;
+  --text: #1f2328;
+  --strong: #000000;
+  --muted: #5d636b;
+  --faint: #9aa0a8;
+  --sel: #e2ebf7;
+  --blue: #1f6fd1;
+  --blue-ring: rgba(31, 111, 209, 0.25);
+  --on-blue: #ffffff;
+  --cyan: #0f7d84;
+  --green: #2f7d32;
+  --green-bg: rgba(47, 125, 50, 0.1);
+  --green-line: rgba(47, 125, 50, 0.4);
+  --red: #c4383c;
+  --red-bg: rgba(196, 56, 60, 0.1);
+  --red-ring: rgba(196, 56, 60, 0.25);
+  --yellow: #946200;
+  --yellow-bg: rgba(148, 98, 0, 0.1);
+  --yellow-line: rgba(148, 98, 0, 0.5);
+  --yellow-ring: rgba(148, 98, 0, 0.25);
+  color-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: var(--font-size, 14px);
+  overflow: hidden;
+}
+* {
+  box-sizing: border-box;
+}
+.mono {
+  font-family: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+.muted {
+  color: var(--muted);
+}
+.pa {
+  color: var(--red);
+}
+.pb {
+  color: var(--yellow);
+}
+.pc {
+  color: var(--green);
+}
+.mu {
+  color: var(--muted);
+}
+.tb {
+  color: var(--blue);
+}
+.tc {
+  color: var(--cyan);
+}
+.tg {
+  color: var(--green);
+}
+.pj,
+.cx {
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 0.93em;
+}
+.pj {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+.cx {
+  color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 12%, transparent);
+}
+.kbd {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.8em;
+  color: var(--muted);
+  border: 1px solid var(--line2);
+  border-radius: 4px;
+  padding: 0 5px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.kbd.inv {
+  color: inherit;
+  border-color: currentColor;
+}
+.sec {
+  font-size: 0.86em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0;
+}
+input {
+  font: inherit;
+  color: var(--text);
+  background: var(--input);
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  padding: 0 10px;
+  height: 32px;
+}
+input:focus {
+  outline: 2px solid var(--blue-ring);
+  border-color: var(--blue);
+}
+.btn {
+  font: inherit;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 6px;
+  border: 1px solid var(--line2);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn:focus {
+  outline: 2px solid var(--blue-ring);
+  border-color: var(--blue);
+}
+.btn.primary {
+  border: 0;
+  background: var(--yellow);
+  color: var(--on-blue);
+  font-weight: 700;
+}
+.btn.primary.danger {
+  background: var(--red);
+}
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 9, 12, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+}

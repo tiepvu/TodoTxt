@@ -6,6 +6,7 @@ use chrono::NaiveDate;
 /// dient nur zum Filtern, Sortieren und Anzeigen. Geändert wird stets der
 /// Rohtext, damit unbekannte Tokens und Schreibweisen erhalten bleiben.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Task {
     /// `x ` am Zeilenanfang
     pub done: bool,

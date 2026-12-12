@@ -18,6 +18,7 @@ pub enum SortKey {
 
 /// Was nach dem Start gezeigt wird (SPEC 5.1, 9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum StartView {
     #[default]
     Agenda,
@@ -172,6 +173,7 @@ fn parse_sort(value: &toml::Value) -> Option<Vec<SortKey>> {
 // ---------- Desktop-App: [app], Schreiben, Dateisuche (SPEC 9, 12.8) ----------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum Theme {
     #[default]
     System,
@@ -183,6 +185,7 @@ pub const FONT_SIZE_DEFAULT: u8 = 14;
 
 /// Einstellungen der Tabelle `[app]` – nur die Desktop-App liest sie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct AppConfig {
     pub theme: Theme,
     pub font_size: u8,
@@ -295,8 +298,20 @@ fn update(path: &Path, key: &str, f: impl FnOnce(&mut Table, &str)) -> Result<()
     write_atomic(path, text.as_bytes())
 }
 
+/// Steht der Eintrag (`agenda_days`, `app.theme` …) in der Datei? Für die Herkunft in den Einstellungen.
+pub fn has_entry(path: &Path, key: &str) -> bool {
+    let Some(table) = fs::read_to_string(path).ok().and_then(|t| t.parse::<toml::Table>().ok()) else {
+        return false;
+    };
+    match key.split_once('.') {
+        Some((t, k)) => table.get(t).and_then(|v| v.as_table()).is_some_and(|t| t.contains_key(k)),
+        None => table.contains_key(key),
+    }
+}
+
 /// Woher die App den Pfad zur todo.txt hat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum FileSource {
     Env,
     Config,

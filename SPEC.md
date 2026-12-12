@@ -623,7 +623,7 @@ Fehler bleiben `Err` mit der Meldung aus dem Kern; beide Oberflächen zeigen den
 | Fehler | `anyhow` |
 | Windows-Konsole (Terminal-Prüfung, ANSI-Farben) | `windows-sys` |
 | Tests | `tempfile` |
-| Desktop-App (Version 4) | `tauri` 2, `notify`; Frontend mit TypeScript und Vite |
+| Desktop-App (Version 4) | `tauri` 2, `notify`; Frontend mit Svelte, TypeScript und Vite |
 | Konfiguration schreiben (Version 4, nur App) | `toml_edit` – erhält Kommentare und Reihenfolge |
 
 ### Build
@@ -787,7 +787,6 @@ Wird die App aus Dock, Finder oder Startmenü gestartet, sieht sie keine Umgebun
 
 ## 14. Offene Fragen
 
-- **Frontend-Framework der App:** Svelte, Solid oder ohne Framework – Entscheidung beim Start von Version 4
 - **Mehrere Zeilen einfügen:** später optional „3 Aufgaben anlegen?“ statt Zusammenfügen zu einer Zeile (12.4)
 - **Info-Bereich:** optionaler Detailbereich zur markierten Aufgabe (z. B. Taste `i`); für die Bedienung nicht nötig
 - **Tastenbelegung:** `t`, `m`, `a`, `n` und `Strg L` sind Vorschläge und werden mit dem ersten lauffähigen Stand der App überprüft
@@ -798,6 +797,7 @@ Wird die App aus Dock, Finder oder Startmenü gestartet, sieht sie keine Umgebun
 - **Desktop-App statt TUI:** Übersichten gehören in eine eigene App mit Tauri; ein TUI-Entwurf wurde verworfen
 - **Erfassen per Befehl:** auch in der App über die Befehlszeile; Tastenkürzel sind nur Abkürzungen für Befehle
 - **Gespeichert wird absolut:** relative Fälligkeit wird beim Speichern umgewandelt, die Datei bleibt todo.txt-kompatibel
+- **Frontend der App:** Svelte mit TypeScript – klein, wenig Boilerplate, passt zu wenigen Ansichten mit viel Tastatur-Logik
 - **Kein eigener Planungs-Marker:** Aufgaben für heute ohne feste Frist bekommen `due:heute`; kein zusätzliches Token außerhalb des todo.txt-Standards
 
 ### Entschieden in 0.2

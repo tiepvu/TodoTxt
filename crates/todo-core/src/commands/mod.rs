@@ -41,6 +41,8 @@ pub struct Context<'a> {
 /// Ergebnis eines Befehls als Daten (SPEC 11). Die CLI macht daraus Text
 /// (`present`), die Desktop-App ihre Anzeige.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type", content = "data"))]
 pub enum Output {
     Nothing,
     Quit,
@@ -63,6 +65,8 @@ pub enum Output {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(tag = "type", content = "data"))]
 pub enum Change {
     /// `/add`, Freitext
     Added { num: usize, raw: String },
@@ -77,12 +81,15 @@ pub enum Change {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize))]
 pub enum TagKind {
     Projects,
     Contexts,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct HelpRow {
     pub name: &'static str,
     pub aliases: &'static [&'static str],
@@ -90,7 +97,7 @@ pub struct HelpRow {
     pub summary: &'static str,
 }
 
-pub trait Command {
+pub trait Command: Send + Sync {
     fn name(&self) -> &'static str;
     fn aliases(&self) -> &'static [&'static str] {
         &[]

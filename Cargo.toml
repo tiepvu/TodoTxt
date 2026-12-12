@@ -1,5 +1,8 @@
 [workspace]
-members = ["crates/todo-core", "crates/todo-cli"]
+members = ["crates/todo-core", "crates/todo-cli", "apps/todo-ui/src-tauri"]
+# cargo build/test/clippy ohne -p: nur Kern und CLI. Die App braucht das gebaute
+# Frontend (npm run build) und wird über `npm run tauri` gebaut (SPEC 12).
+default-members = ["crates/todo-core", "crates/todo-cli"]
 resolver = "3"
 
 [workspace.package]

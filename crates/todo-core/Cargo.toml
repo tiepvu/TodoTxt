@@ -4,9 +4,14 @@ description = "Kern von todo: todo.txt lesen und schreiben, Filter, Agenda, Befe
 version.workspace = true
 edition.workspace = true
 
+[features]
+# Serialisierung der Ergebnisse für die Desktop-App
+serde = ["dep:serde", "chrono/serde"]
+
 [dependencies]
 anyhow.workspace = true
 chrono.workspace = true
+serde = { version = "1", features = ["derive"], optional = true }
 dirs.workspace = true
 toml = "1.2.1"
 toml_edit = "0.25.21"
