@@ -18,6 +18,7 @@ mod ls;
 mod pri;
 mod quit;
 mod tags;
+pub use tags::tag_counts;
 mod undo;
 mod r#use;
 

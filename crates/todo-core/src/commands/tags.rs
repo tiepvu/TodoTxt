@@ -8,6 +8,14 @@ use crate::task::Task;
 
 /// Zählt offene Aufgaben je Token; Groß-/Kleinschreibung zählt nicht (wie beim Filter).
 /// Angezeigt wird die erste Schreibweise in der Datei. Sortiert nach Anzahl, dann Name.
+/// Projekte bzw. Kontexte mit Anzahl offener Aufgaben – für `/projects`, `/contexts` und die App.
+pub fn tag_counts(state: &State, kind: TagKind) -> Vec<(String, usize)> {
+    match kind {
+        TagKind::Projects => counts(state, |t| &t.projects),
+        TagKind::Contexts => counts(state, |t| &t.contexts),
+    }
+}
+
 fn counts(state: &State, tokens: fn(&Task) -> &[String]) -> Vec<(String, usize)> {
     let mut rows: Vec<(String, String, usize)> = Vec::new(); // (klein, Anzeige, Anzahl)
     for (_, task) in state.tasks().filter(|(_, t)| !t.done) {

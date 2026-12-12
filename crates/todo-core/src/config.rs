@@ -1,7 +1,13 @@
 //! Konfiguration und Pfade (SPEC 9).
 
 use std::env;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result, bail};
+use toml_edit::{Array, DocumentMut, Item, Table, value};
+
+use crate::store::write_atomic;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortKey {
@@ -163,6 +169,153 @@ fn parse_sort(value: &toml::Value) -> Option<Vec<SortKey>> {
         .collect()
 }
 
+// ---------- Desktop-App: [app], Schreiben, Dateisuche (SPEC 9, 12.8) ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Theme {
+    #[default]
+    System,
+    Hell,
+    Dunkel,
+}
+
+pub const FONT_SIZE_DEFAULT: u8 = 14;
+
+/// Einstellungen der Tabelle `[app]` – nur die Desktop-App liest sie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppConfig {
+    pub theme: Theme,
+    pub font_size: u8,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        AppConfig { theme: Theme::System, font_size: FONT_SIZE_DEFAULT }
+    }
+}
+
+/// Liest `[app]`; ungültige Werte ergeben Warnungen und den Standardwert.
+pub fn parse_app(text: &str) -> (AppConfig, Vec<String>) {
+    let mut cfg = AppConfig::default();
+    let mut warnings = Vec::new();
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return (cfg, warnings);
+    };
+    let Some(app) = table.get("app") else {
+        return (cfg, warnings);
+    };
+    let Some(app) = app.as_table() else {
+        warnings.push("`app` muss eine Tabelle [app] sein – wird ignoriert".into());
+        return (cfg, warnings);
+    };
+    for (key, v) in app {
+        match key.as_str() {
+            "theme" => match v.as_str() {
+                Some("system") => cfg.theme = Theme::System,
+                Some("hell") => cfg.theme = Theme::Hell,
+                Some("dunkel") => cfg.theme = Theme::Dunkel,
+                _ => warnings.push("`theme` erlaubt nur \"system\", \"hell\", \"dunkel\" – Standard \"system\"".into()),
+            },
+            "font_size" => match v.as_integer() {
+                Some(n @ 11..=22) => cfg.font_size = n as u8,
+                _ => warnings.push(format!("`font_size` muss eine Zahl von 11 bis 22 sein – Standard {FONT_SIZE_DEFAULT}")),
+            },
+            other => warnings.push(format!("unbekannter Eintrag `app.{other}` wird ignoriert")),
+        }
+    }
+    (cfg, warnings)
+}
+
+/// Wert für [`set_entry`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigValue {
+    Str(String),
+    Bool(bool),
+    Int(i64),
+    List(Vec<String>),
+}
+
+/// Setzt einen Eintrag (`agenda_days`, `app.theme` …) in der Konfigurationsdatei.
+/// Kommentare, Reihenfolge und unbekannte Einträge bleiben erhalten; ein Wert, den das
+/// Lesen nicht akzeptieren würde, wird abgelehnt und nichts geschrieben.
+pub fn set_entry(path: &Path, key: &str, v: ConfigValue) -> Result<()> {
+    let item = match v {
+        ConfigValue::Str(s) => value(s),
+        ConfigValue::Bool(b) => value(b),
+        ConfigValue::Int(n) => value(n),
+        ConfigValue::List(items) => value(items.into_iter().collect::<Array>()),
+    };
+    update(path, key, |table, name| {
+        table.insert(name, item);
+    })
+}
+
+/// Entfernt einen Eintrag; danach gilt der Standardwert.
+pub fn remove_entry(path: &Path, key: &str) -> Result<()> {
+    update(path, key, |table, name| {
+        table.remove(name);
+    })
+}
+
+fn update(path: &Path, key: &str, f: impl FnOnce(&mut Table, &str)) -> Result<()> {
+    let old = match fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e).with_context(|| path.display().to_string()),
+    };
+    let mut doc: DocumentMut = old.parse().with_context(|| format!("{} ist kein gültiges TOML", path.display()))?;
+    let (table_name, name) = match key.split_once('.') {
+        Some((t, n)) => (Some(t), n),
+        None => (None, key),
+    };
+    let table = match table_name {
+        None => doc.as_table_mut(),
+        Some(t) => {
+            let entry = doc.entry(t).or_insert(Item::Table(Table::new()));
+            match entry.as_table_mut() {
+                Some(table) => table,
+                None => bail!("`{t}` ist keine Tabelle"),
+            }
+        }
+    };
+    f(table, name);
+    let text = doc.to_string();
+    // Mit denselben Regeln prüfen, mit denen gelesen wird (SPEC 12.8)
+    let mut warnings = match parse(&text) {
+        Ok((_, w)) => w,
+        Err(e) => bail!(e),
+    };
+    warnings.extend(parse_app(&text).1);
+    if let Some(w) = warnings.iter().find(|w| w.contains(&format!("`{name}`")) || w.contains(&format!("`{key}`"))) {
+        bail!("{w}");
+    }
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).with_context(|| dir.display().to_string())?;
+    }
+    write_atomic(path, text.as_bytes())
+}
+
+/// Woher die App den Pfad zur todo.txt hat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileSource {
+    Env,
+    Config,
+    Home,
+}
+
+/// Dateisuche der App (SPEC 12.8): `TODO_FILE`, `file`, vorhandene `~/todo.txt`;
+/// `None` = erster Start.
+pub fn app_todo_file(cfg: &Config) -> Option<(PathBuf, FileSource)> {
+    if let Some(p) = env::var("TODO_FILE").ok().filter(|s| !s.is_empty()) {
+        return Some((expand_tilde(&p), FileSource::Env));
+    }
+    if let Some(p) = &cfg.file {
+        return Some((p.clone(), FileSource::Config));
+    }
+    let home = dirs::home_dir()?.join("todo.txt");
+    home.exists().then_some((home, FileSource::Home))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,6 +355,45 @@ mod tests {
         assert_eq!(w.len(), 2);
         let (c, w) = parse("agenda_days = 15").unwrap();
         assert_eq!((c.agenda_days, w.len()), (AGENDA_DAYS_DEFAULT, 1));
+    }
+
+    #[test]
+    fn app_table() {
+        let (a, w) = parse_app("[app]\ntheme = \"dunkel\"\nfont_size = 16\n");
+        assert_eq!((a.theme, a.font_size, w.len()), (Theme::Dunkel, 16, 0));
+        let (a, w) = parse_app("[app]\ntheme = \"bunt\"\nfont_size = 40\nx = 1\n");
+        assert_eq!(a, AppConfig::default());
+        assert_eq!(w.len(), 3);
+    }
+
+    #[test]
+    fn set_entry_keeps_comments_and_unknown_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sub").join("config.toml");
+        set_entry(&path, "start_view", ConfigValue::Str("ls".into())).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "start_view = \"ls\"\n");
+
+        fs::write(&path, "# Meine Einstellungen\nfile = \"~/todo.txt\" # wichtig\nfoo = 1\n").unwrap();
+        set_entry(&path, "agenda_days", ConfigValue::Int(5)).unwrap();
+        set_entry(&path, "app.theme", ConfigValue::Str("hell".into())).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("# Meine Einstellungen\nfile = \"~/todo.txt\" # wichtig\nfoo = 1\nagenda_days = 5\n"), "{text}");
+        assert!(text.contains("[app]\ntheme = \"hell\""), "{text}");
+
+        remove_entry(&path, "agenda_days").unwrap();
+        assert!(!fs::read_to_string(&path).unwrap().contains("agenda_days"));
+    }
+
+    #[test]
+    fn set_entry_rejects_invalid_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "agenda_days = 3\n").unwrap();
+        let err = set_entry(&path, "agenda_days", ConfigValue::Int(40)).unwrap_err().to_string();
+        assert!(err.contains("agenda_days"), "{err}");
+        assert!(set_entry(&path, "file", ConfigValue::Str("relativ.txt".into())).is_err());
+        assert!(set_entry(&path, "app.font_size", ConfigValue::Int(5)).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "agenda_days = 3\n");
     }
 
     #[test]

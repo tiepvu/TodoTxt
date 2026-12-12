@@ -9,6 +9,7 @@ anyhow.workspace = true
 chrono.workspace = true
 dirs.workspace = true
 toml = "1.2.1"
+toml_edit = "0.25.21"
 
 [dev-dependencies]
 tempfile.workspace = true
