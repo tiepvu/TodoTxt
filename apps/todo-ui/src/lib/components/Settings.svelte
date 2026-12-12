@@ -57,7 +57,7 @@
       const next = await api.setSetting(key, v);
       onchanged(next);
       await load();
-      onstatus("ok", value === null ? `Zurückgesetzt: ${key} gilt wieder mit Standardwert` : `Gespeichert: ${key} = ${shown} in config.toml`,
+      onstatus("ok", value === null ? `Zurückgesetzt: ${key} gilt wieder mit Standardwert` : `Gespeichert: ${key} = ${JSON.stringify(v)} in config.toml · ${shown}`,
         key === "start_view" ? "gilt ab dem nächsten Start von CLI und App" : key === "file" ? "neue Datei geladen · Undo und /use zurückgesetzt" : "");
     } catch (e) {
       onstatus("err", `Fehler: ${e}`);

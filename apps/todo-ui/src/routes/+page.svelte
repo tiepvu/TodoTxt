@@ -91,7 +91,8 @@
         api.list("status:all *").then((l) => l.entries),
       ]);
       listing = await api.list(listFilter()).catch((e) => {
-        status = { kind: "err", text: `Fehler: ${e}` };
+        // Beim Tippen im Filterfeld sind Zwischenstände wie „due<7“ normal: alte Liste behalten
+        if (area !== "filter") status = { kind: "err", text: `Fehler: ${e}` };
         return listing;
       });
       await loadCalendar();
@@ -470,6 +471,8 @@
     if (view === "projects") return projectKeys(e);
     if (view === "calendar" && calendarKeys(e)) return;
 
+    // Tasten, die den Fokus in ein Textfeld setzen, dürfen dort nicht als Zeichen ankommen
+    if (["f", "n", "Tab"].includes(k)) e.preventDefault();
     const n = current?.num;
     const move = (d: number) => {
       sel = Math.max(0, Math.min(rows.length - 1, sel + d));
@@ -487,6 +490,14 @@
       case "f":
         await focusFilter();
         break;
+      case "Tab": {
+        if (view !== "list") return;
+        const tabs = ["open", "soon", "done"] as const;
+        tab = tabs[(tabs.indexOf(tab) + (e.shiftKey ? 2 : 1)) % 3];
+        sel = 0;
+        await refresh();
+        break;
+      }
       case "n":
         cmd = activeProject ? "" : "";
         await focusCmd();
@@ -524,6 +535,7 @@
       await refresh();
     } else if (k === "a" && c) await exec(`/use ${c.name}`);
     else if (k === "n" && c) {
+      e.preventDefault();
       cmd = ` ${c.name}`;
       await focusCmd();
     } else return;
@@ -582,7 +594,7 @@
     if (view === "calendar")
       return ["Kalender", "", [["← →", "Tag"], ["↑ ↓", "Woche"], ["Bild ↑ ↓", "Monat"], ["h", "heute"], ["n", "neu an diesem Tag"], ["m", "markierte Aufgabe hierher"], ["Enter", "als Liste"], ["/", "Befehlszeile"]]];
     const k: [string, string][] = [["j k", "bewegen"], ["x", "erledigt"], ["e", "bearbeiten"], ["p", "Priorität"], ["t", "Fälligkeit"], ["d", "löschen"]];
-    if (view === "list") k.push(["f", "Filter"]);
+    if (view === "list") k.push(["f", "Filter"], ["Tab", "Reiter"]);
     k.push(["/", "Befehlszeile"], ["u", "Undo"], ["?", "Hilfe"]);
     return [view === "list" ? "Liste" : "Agenda", "", k];
   });
@@ -694,7 +706,18 @@
                 placeholder="+projekt @kontext pri:A due<7d"
                 onfocus={() => (area = "filter")}
                 oninput={() => refresh()}
-                onkeydown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); focusContent(); } }}
+                onkeydown={async (e) => {
+                  if (e.key === "Enter" || e.key === "Escape") {
+                    e.preventDefault();
+                    if (status?.kind === "err") status = null;
+                    try {
+                      listing = await api.list(listFilter());
+                    } catch (err) {
+                      status = { kind: "err", text: `Fehler: ${err}`, extra: "Filter bleibt stehen – korrigieren mit f" };
+                    }
+                    focusContent();
+                  }
+                }}
               />
             </div>
             <div class="rows">
@@ -746,7 +769,7 @@
             <aside class="panel">
               <div><h2 class="dtitle">{longLabel(calSel)}</h2><span class="muted small">{calSel === today ? "heute" : diffDays(calSel, today) > 0 ? `in ${diffDays(calSel, today)} Tagen` : `vor ${-diffDays(calSel, today)} Tagen`} · {dayTasks.length} Aufgaben fällig</span></div>
               {#each dayTasks as e, i (e.num)}
-                <TaskRow entry={e} {today} selected={sel === i} flash={flash === e.num} wrap />
+                <TaskRow entry={e} {today} selected={sel === i} flash={flash === e.num} wrap compact />
               {:else}
                 <div class="muted none">Nichts fällig</div>
               {/each}
@@ -977,8 +1000,9 @@
     align-items: center;
     justify-content: flex-start;
   }
-  .tabs {
+  .head > .tabs {
     display: flex;
+    flex-direction: row;
     gap: 4px;
   }
   .tabs button {

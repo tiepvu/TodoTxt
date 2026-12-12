@@ -11,6 +11,7 @@
     flash = false,
     wrap = false,
     marked = "",
+    compact = false,
   }: {
     entry: Entry;
     today: ISODate;
@@ -19,11 +20,13 @@
     flash?: boolean;
     wrap?: boolean;
     marked?: "" | "edit" | "del";
+    /** ohne Fälligkeitsspalte, z. B. im Kalender, wo der Tag schon feststeht */
+    compact?: boolean;
   } = $props();
 
   const t = $derived(entry.task);
   // Text ohne +projekt/@kontext; die Tokens stehen fest am Ende (werden nicht gekürzt)
-  const words = $derived(t.body.split(/\s+/).filter((w) => w && !isTag(w)));
+  const words = $derived(t.body.split(/\s+/).filter((w) => w && !isTag(w) && !(t.due && w.startsWith("due:"))));
   const overdue = $derived(!t.done && t.due !== null && t.due < today);
 
   function isTag(w: string) {
@@ -36,6 +39,7 @@
 
 <div
   class="row"
+  class:compact
   class:selected
   class:focused
   class:flash
@@ -56,9 +60,9 @@
     {#each t.projects as p (p)}<span class="pj">{p}</span>{/each}
     {#each t.contexts as c (c)}<span class="cx">{c}</span>{/each}
   </span>
-  <span class="due" class:overdue class:muted={!t.due}>
+  {#if !compact}<span class="due" class:overdue class:muted={!t.due}>
     {#if t.done}{t.completed ? `erledigt ${t.completed.slice(8, 10)}.${t.completed.slice(5, 7)}.` : ""}{:else if t.due}{dueText(t.due, today)}{:else}–{/if}
-  </span>
+  </span>{/if}
 </div>
 
 <style>
@@ -70,6 +74,9 @@
     min-height: 2.4em;
     padding: 0 12px;
     border-radius: 6px;
+  }
+  .row.compact {
+    grid-template-columns: 2.6em 2.4em minmax(0, 1fr);
   }
   .row.selected {
     background: var(--sel);
