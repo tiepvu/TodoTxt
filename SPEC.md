@@ -656,7 +656,7 @@ Jede Funktion der App ist ohne Maus erreichbar. Die Maus ist eine Ergänzung, ni
 
 | Bereich | Hinein | Heraus |
 |---|---|---|
-| Befehlszeile (Fokus beim Start) | `/` oder `:` aus der Liste | `Esc` → Liste |
+| Befehlszeile (Fokus beim Start) | `/` aus der Liste – beginnt gleich den Befehl, die Zeile enthält danach `/` (ein vorhandener Entwurf bleibt unverändert); `:` springt nur hinein | `Esc` → Liste |
 | Liste bzw. Inhalt der Ansicht | `Esc` aus der Befehlszeile | `/` → Befehlszeile |
 | Filterfeld (Ansicht Liste) | `f` | `Enter` oder `Esc` → Liste |
 | Dialog, Datumswähler | öffnen sich selbst | `Esc` → vorheriger Bereich |

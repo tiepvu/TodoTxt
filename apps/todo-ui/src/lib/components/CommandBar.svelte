@@ -39,8 +39,11 @@
   let hint = $state("");
   let lines = $state(1);
 
+  /** Fokus in die Befehlszeile, Cursor ans Ende. */
   export function focus() {
-    ta?.focus();
+    if (!ta) return;
+    ta.focus();
+    ta.selectionStart = ta.selectionEnd = ta.value.length;
   }
 
   /** Ersetzt den due:-Wert vor dem Cursor durch das gewählte Datum. */

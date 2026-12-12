@@ -455,7 +455,10 @@
 
     if (k === "?") return void (e.preventDefault(), (helpFor = ""));
     if (k === "/" || k === ":") {
+      // "/" springt in die Befehlszeile und beginnt gleich den Befehl – kein zweites "/" nötig.
+      // Steht dort schon ein Entwurf, bleibt er unverändert.
       e.preventDefault();
+      if (k === "/" && !cmd.trim()) cmd = "/";
       return focusCmd();
     }
     if (k === "Escape") {
