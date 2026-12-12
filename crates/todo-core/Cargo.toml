@@ -1,0 +1,14 @@
+[package]
+name = "todo-core"
+description = "Kern von todo: todo.txt lesen und schreiben, Filter, Agenda, Befehle (SPEC 11)"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+toml = "1.2.1"
+
+[dev-dependencies]
+tempfile.workspace = true

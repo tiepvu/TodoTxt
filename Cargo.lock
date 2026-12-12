@@ -643,8 +643,19 @@ dependencies = [
  "owo-colors",
  "rustyline",
  "tempfile",
- "toml",
+ "todo-core",
  "windows-sys",
+]
+
+[[package]]
+name = "todo-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dirs",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]

@@ -4,7 +4,8 @@
 #   git tag v0.1.0
 #   git push origin v0.1.0
 #
-# Der Tag muss zur Version in Cargo.toml passen (v0.1.0 ↔ version = "0.1.0").
+# Der Tag muss zur Version in Cargo.toml passen (v0.1.0 ↔ version = "0.1.0" unter
+# [workspace.package]).
 
 name: Release
 
@@ -62,7 +63,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      - run: cargo build --release --locked --target ${{ matrix.target }}
+      # nur das Binary todo (crates/todo-cli), nicht weitere Workspace-Mitglieder
+      - run: cargo build --release --locked -p todo --target ${{ matrix.target }}
 
       - name: Packen (macOS)
         if: runner.os == 'macOS'

@@ -5,9 +5,9 @@ use std::process::ExitCode;
 
 use clap::Parser;
 
-use todo::app::State;
-use todo::config::{self, Config};
-use todo::store::Store;
+use todo_core::app::State;
+use todo_core::config::{self, Config};
+use todo_core::store::Store;
 use todo::{repl, terminal};
 
 /// Aufgaben in todo.txt verwalten – interaktiv mit Freitext und /befehlen.

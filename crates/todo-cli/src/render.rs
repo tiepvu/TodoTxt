@@ -3,9 +3,9 @@
 use chrono::NaiveDate;
 use owo_colors::OwoColorize;
 
-use crate::due::day_label;
-use crate::parser::{parse, parse_date, take_priority};
-use crate::view::{Agenda, Entry};
+use todo_core::due::day_label;
+use todo_core::parser::{parse, parse_date, take_priority};
+use todo_core::view::{Agenda, Entry};
 
 #[derive(Debug, Clone, Copy)]
 enum Style {

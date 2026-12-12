@@ -3,7 +3,7 @@
 use std::fs;
 
 use tempfile::TempDir;
-use todo::store::{Document, Store, write_atomic};
+use todo_core::store::{Document, Store, write_atomic};
 
 #[test]
 fn write_replaces_content_and_leaves_no_temp_file() {

@@ -5,9 +5,9 @@
 
 use chrono::NaiveDate;
 
-use crate::commands::{Change, HelpRow, Output, TagKind, plural};
+use todo_core::commands::{Change, HelpRow, Output, TagKind, plural};
 use crate::render::Renderer;
-use crate::view::Listing;
+use todo_core::view::Listing;
 
 /// Text zu einem Ergebnis; `None` bei `Nothing` und `Quit`.
 pub fn present(output: &Output, r: &Renderer, today: NaiveDate) -> Option<String> {

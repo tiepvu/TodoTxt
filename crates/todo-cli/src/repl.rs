@@ -14,10 +14,10 @@ use rustyline::history::DefaultHistory;
 use rustyline::validate::Validator;
 use rustyline::{CompletionType, Config, Editor, Helper};
 
-use crate::app::State;
-use crate::commands::{Output, Prompter, Registry, execute};
-use crate::config::StartView;
-use crate::due;
+use todo_core::app::State;
+use todo_core::commands::{Output, Prompter, Registry, execute};
+use todo_core::config::StartView;
+use todo_core::due;
 use crate::present;
 use crate::render::Renderer;
 

@@ -6,12 +6,12 @@ use std::path::PathBuf;
 
 use chrono::NaiveDate;
 use tempfile::TempDir;
-use todo::app::State;
-use todo::commands::{Output, Prompter, Registry, execute, parse_numbers};
-use todo::config::Config;
+use todo_core::app::State;
+use todo_core::commands::{Output, Prompter, Registry, execute, parse_numbers};
+use todo_core::config::Config;
 use todo::present::{present, preview};
 use todo::render::Renderer;
-use todo::store::{Document, Store};
+use todo_core::store::{Document, Store};
 
 /// Textausgabe wie in der REPL ohne Farben – beweist, dass die CLI-Ausgabe gleich bleibt.
 const PLAIN: Renderer = Renderer { color: false };
