@@ -1,9 +1,23 @@
 use anyhow::{Result, anyhow};
 
 use super::{Change, Command, Context, Output};
+use crate::app::State;
 use crate::{due, parser};
 
 pub struct Add;
+
+/// Hängt das aktive Projekt an, wenn der Text gar kein +projekt enthält (SPEC 6.2).
+/// Liefert die Zeile und – falls angehängt – das Projekt.
+pub fn with_active_project(state: &State, mut raw: String) -> (String, Option<String>) {
+    match &state.active_project {
+        Some(p) if parser::parse(&raw).projects.is_empty() => {
+            raw.push(' ');
+            raw.push_str(p);
+            (raw, Some(p.clone()))
+        }
+        _ => (raw, None),
+    }
+}
 
 impl Command for Add {
     fn name(&self) -> &'static str {
@@ -46,14 +60,8 @@ Beispiele:
         let today = state.today();
         let raw = parser::build_add(text, today, state.config.date_on_add).map_err(|e| anyhow!(e))?;
         // Relative Fälligkeit wie due:fr wird als Datum gespeichert (SPEC 6.3)
-        let mut raw = due::normalize_line(&raw, today)?;
-        // Aktives Projekt nur, wenn der Text gar kein +projekt enthält (SPEC 6.2)
-        if let Some(p) = &state.active_project
-            && parser::parse(&raw).projects.is_empty()
-        {
-            raw.push(' ');
-            raw.push_str(p);
-        }
+        let raw = due::normalize_line(&raw, today)?;
+        let (raw, _) = with_active_project(state, raw);
         let mut doc = state.doc.clone();
         let n = doc.push_line(raw.clone());
         state.save(doc, format!("/add {text}"))?;

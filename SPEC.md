@@ -702,7 +702,8 @@ Lange Aufgaben werden in der Liste einzeilig mit „…“ gekürzt; `+projekt`-
 
 - Prompt `todo>`, mit aktivem Projekt `todo +digra>`; Syntax, Vervollständigung (`Tab`) und Verlauf (`↑`) wie in der REPL (5.2)
 - `+projekt`, `@kontext`, Priorität und `due:` werden beim Tippen in ihren Farben dargestellt
-- Eine relative Fälligkeit (6.3) zeigt das aufgelöste Datum neben dem Feld, z. B. `due:fr → Fr 18.12.2026`
+- **Vorschau beim Tippen, gleich beim Erfassen und Bearbeiten:** Über der Befehlszeile steht, wie die Zeile gespeichert würde – Priorität, Erstellungsdatum, Fälligkeit (relative Angabe aufgelöst, z. B. „fällig Fr 18.12. (aus due:fr)“), Projekte und Kontexte. Beim Erfassen erscheinen auch das automatisch ergänzte Datum und ein per `/use` angehängtes Projekt („+digra (aktives Projekt)“). Bei Befehlen (`/…`) gibt es keine Vorschau
+- **Beim Tippen nichts Rotes:** Ein unvollständiges oder ungültiges `due:` zeigt neutral „fällig –“, die übrigen Felder bleiben sichtbar; andere Probleme (z. B. `x ` am Anfang beim Erfassen) stehen als grauer Hinweis daneben. Als Fehler erscheinen sie erst bei Enter, mit der Meldung aus dem Kern
 - **Datumswähler:** `Tab` direkt nach `due:` öffnet einen Monatskalender über der Befehlszeile; steht dort schon ein Datum, öffnet er auf diesem Tag. Tasten: `← →` Tag, `↑ ↓` Woche, `Bild↑ Bild↓` Monat, `h` heute, Ziffern springen zum Tag, `Enter` setzt `due:JJJJ-MM-TT` ein, `Esc` schließt ihn und lässt `due:` stehen. Tage mit fälligen Aufgaben sind markiert. In der REPL gibt es den Datumswähler nicht
 - **Lange Eingaben:** Das Feld bricht um und wächst nach oben bis 4 Zeilen, danach scrollt es. Gespeichert wird immer genau eine Zeile: `Enter` speichert, `Umschalt+Enter` fügt keinen Zeilenumbruch ein, eingefügte Zeilenumbrüche werden zu Leerzeichen (mit Hinweis). `↑` holt in der ersten Zeile die letzte Eingabe, sonst bewegt es den Cursor. Nach dem Speichern ist das Feld wieder einzeilig
 
@@ -712,7 +713,7 @@ Die App gibt keinen Text aus wie das Terminal, sondern zeigt jedes Ergebnis dort
 
 | Befehlsart | Anzeige |
 |---|---|
-| Ändernd: Freitext, `/add`, `/done`, `/pri`, `/edit`, `/del`, `/undo` | Die Ansicht aktualisiert sich sofort, die betroffene Zeile wird kurz hervorgehoben und in den sichtbaren Bereich gebracht. Die Statuszeile zeigt Nummer und gespeicherte Zeile wie die REPL (z. B. `+ 25 2026-12-12 … due:2026-12-19`, bei relativer Eingabe mit Hinweis „aus due:sa“) und `Strg Z` rückgängig. Die Befehlszeile wird geleert und behält den Fokus |
+| Ändernd: Freitext, `/add`, `/done`, `/pri`, `/edit`, `/del`, `/undo` | Die Ansicht aktualisiert sich sofort, die betroffene Zeile wird kurz hervorgehoben und in den sichtbaren Bereich gebracht. Die Statuszeile zeigt Nummer und gespeicherte Zeile wie die REPL (z. B. `+ 25 2026-12-12 … due:2026-12-19`, bei relativer Eingabe – auch beim Bearbeiten – mit Hinweis „aus due:sa“) und `Strg Z` rückgängig. Die Befehlszeile wird geleert und behält den Fokus |
 | Abfragen: `/ls`, `/agenda`, `/projects`, `/contexts` | wechseln in die passende Ansicht. `/ls` übernimmt den Filter ins Filterfeld; die Statuszeile zeigt `n von m Aufgaben` wie in 6.2; der Fokus springt auf die erste Zeile. `/ls` ohne Filter leert das Filterfeld. Der Filter bleibt beim Wechsel der Ansicht erhalten, wird aber nicht gespeichert |
 | Fehler | rote Meldung in der Statuszeile mit dem Text aus dem Kern; die Eingabe bleibt stehen und kann korrigiert werden; die Ansicht ändert sich nicht |
 | Rückfragen: `/del`, `/archive` | Dialog mit den betroffenen Zeilen und der Frage. `j` bestätigt; `n`, `Enter` und `Esc` bedeuten Nein – wie `[j/N]` in der REPL |
@@ -724,7 +725,7 @@ Die App gibt keinen Text aus wie das Terminal, sondern zeigt jedes Ergebnis dort
 ### 12.6 Bearbeiten (`/edit`, `e`)
 
 - Die Befehlszeile wechselt in den Bearbeiten-Modus: Prompt `bearbeiten 19>`, vorausgefüllt mit der vollständigen Zeile wie in der Datei (wie 6.2); die Zeile bleibt in der Ansicht sichtbar und markiert
-- Darüber zeigt eine Vorschau beim Tippen, wie die Zeile gelesen wird: Status, Priorität, Erstellungs- und Fälligkeitsdatum (bei Änderung mit dem bisherigen Wert), Projekte, Kontexte. Ein vorangestelltes `x ` zeigt „wird als erledigt gespeichert“
+- Darüber steht die Vorschau wie beim Erfassen (12.4), zusätzlich mit dem bisherigen Fälligkeitsdatum, wenn es sich ändert. Ein vorangestelltes `x ` zeigt „wird als erledigt gespeichert“. Fehler erscheinen erst bei Enter
 - `Enter` speichert (Regeln aus 6.2 und 6.3), `Esc` bricht ab; danach geht der Fokus zurück zur Zeile
 - Hat sich die Datei während des Bearbeitens geändert, wird nicht gespeichert (5.3, 10); der bearbeitete Text bleibt stehen, damit nichts verloren geht
 

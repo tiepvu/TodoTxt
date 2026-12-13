@@ -89,7 +89,12 @@ export interface Info {
 export interface LinePreview {
   raw: string;
   task: Task;
+  /** Meldung, die das Speichern ergäbe – angezeigt wird sie erst bei Enter */
   error: string | null;
+  /** due: steht da, ist aber (noch) kein gültiges Datum */
+  due_invalid: boolean;
+  /** Beim Erfassen: aktives Projekt, das angehängt würde */
+  project_added: string | null;
 }
 
 export interface HelpEntry {
@@ -126,6 +131,7 @@ export const api = {
   tags: (kind: "Projects" | "Contexts") => invoke<[string, number][]>("tags", { kind }),
   month: (year: number, month: number) => invoke<[ISODate, number][]>("month", { year, month }),
   preview: (raw: string) => invoke<LinePreview>("preview", { raw }),
+  previewAdd: (text: string) => invoke<LinePreview>("preview_add", { text }),
   help: () => invoke<HelpEntry[]>("help"),
   line: (num: number) => invoke<string>("line", { num }),
   resolveDue: (value: string) => invoke<ISODate | null>("resolve_due", { value }),

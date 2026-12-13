@@ -238,6 +238,11 @@ fn preview(state: TauriState<AppState>, raw: String) -> Res<LinePreview> {
 }
 
 #[tauri::command]
+fn preview_add(state: TauriState<AppState>, text: String) -> Res<LinePreview> {
+    with_session(&state, |s| Ok(s.preview_add(&text)))
+}
+
+#[tauri::command]
 fn help(state: TauriState<AppState>) -> Res<Vec<HelpEntry>> {
     with_session(&state, |s| Ok(s.help()))
 }
@@ -399,6 +404,7 @@ pub fn run_app() {
             tags,
             month,
             preview,
+            preview_add,
             help,
             line,
             resolve_due,

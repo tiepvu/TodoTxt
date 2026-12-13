@@ -47,7 +47,7 @@
   let cmd = $state("");
   let cmdError = $state(false);
   let edit = $state<{ line: string; num: number; old: string } | null>(null);
-  let editPreview = $state<{ text: string; err: string | null } | null>(null);
+  let linePreview = $state<{ mode: "add" | "edit"; parts: { text: string; muted?: boolean }[]; note: string | null } | null>(null);
   let confirm = $state<{ line: string; preview: [number, string][]; question: string; danger: boolean } | null>(null);
   let helpFor = $state<string | null>(null);
   let historyOpen = $state(false);
@@ -204,7 +204,7 @@
         }
         return "ask";
       }
-      const text = await handle(reply.data, line);
+      const text = await handle(reply.data, line, typeof answers?.edit === "string" ? answers.edit : line);
       log = [...log.slice(-49), { line, result: text, ok: true }];
       return "ok";
     } catch (e) {
@@ -215,7 +215,7 @@
     }
   }
 
-  async function handle(out: Output, line: string): Promise<string> {
+  async function handle(out: Output, line: string, source = line): Promise<string> {
     switch (out.type) {
       case "Nothing":
         return "";
@@ -228,8 +228,8 @@
         return out.data;
       case "Changed": {
         const text = changeText(out.data);
-        const rel = line.match(/(?:^|\s)due:(\S+)/)?.[1];
-        const extra = out.data.type === "Added" && rel && !/^\d{4}-\d{2}-\d{2}$/.test(rel) ? `aus due:${rel}` : "";
+        const rel = relativeDue(source);
+        const extra = (out.data.type === "Added" || out.data.type === "Edited") && rel ? `aus due:${rel}` : "";
         status = { kind: "ok", text, extra };
         flash = changedNum(out.data);
         setTimeout(() => (flash = null), 1800);
@@ -314,26 +314,49 @@
     focusContent().then(() => selectNum(num));
   }
 
-  // Vorschau im Bearbeiten-Modus (SPEC 12.6)
+  // Vorschau beim Erfassen und Bearbeiten (SPEC 12.4, 12.6): zeigt, wie die Zeile
+  // gespeichert würde. Beim Tippen nichts Rotes – Fehler erst bei Enter.
+  let previewSeq = 0;
   $effect(() => {
     const e = edit;
     const text = cmd;
-    if (!e) {
-      editPreview = null;
+    const typingTask = !e && area === "cmd" && text.trim() !== "" && !text.trimStart().startsWith("/");
+    if (!e && !typingTask) {
+      linePreview = null;
       return;
     }
-    api.preview(text).then((p) => {
+    const seq = ++previewSeq;
+    (e ? api.preview(text) : api.previewAdd(text)).then((p) => {
+      if (seq !== previewSeq) return; // ältere Antwort, inzwischen weitergetippt
       const t = p.task;
-      const old = e.old.match(/(?:^|\s)due:(\S+)/)?.[1];
-      const parts = [t.done ? "wird als erledigt gespeichert" : "offen"];
-      if (t.priority) parts.push(`Priorität ${t.priority}`);
-      if (t.created) parts.push(`erstellt ${t.created.slice(8, 10)}.${t.created.slice(5, 7)}.`);
-      if (t.due) parts.push(`fällig ${label(t.due)}${old && old !== t.due ? ` (vorher ${/^\d{4}/.test(old) ? label(old) : old})` : ""}`);
-      if (t.projects.length) parts.push(t.projects.join(" "));
-      if (t.contexts.length) parts.push(t.contexts.join(" "));
-      editPreview = { text: parts.join(" · "), err: p.error };
+      const rel = relativeDue(text);
+      const parts: { text: string; muted?: boolean }[] = [];
+      parts.push({ text: e ? (t.done ? "wird als erledigt gespeichert" : "offen") : "neue Aufgabe" });
+      if (t.priority) parts.push({ text: `Priorität ${t.priority}` });
+      if (t.created) parts.push({ text: `erstellt ${t.created.slice(8, 10)}.${t.created.slice(5, 7)}.` });
+      if (p.due_invalid) parts.push({ text: "fällig –", muted: true });
+      else if (t.due) {
+        const old = e?.old.match(/(?:^|\s)due:(\S+)/)?.[1];
+        let d = `fällig ${label(t.due)}`;
+        if (rel) d += ` (aus due:${rel})`;
+        else if (old && old !== t.due) d += ` (vorher ${/^\d{4}/.test(old) ? label(old) : old})`;
+        parts.push({ text: d });
+      }
+      const projects = t.projects.filter((x) => x !== p.project_added);
+      if (projects.length) parts.push({ text: projects.join(" ") });
+      if (p.project_added) parts.push({ text: `${p.project_added} (aktives Projekt)` });
+      if (t.contexts.length) parts.push({ text: t.contexts.join(" ") });
+      // Hinweis ohne Rot; als Fehler erscheint er erst beim Speichern
+      const note = p.error && !p.due_invalid ? p.error : null;
+      linePreview = { mode: e ? "edit" : "add", parts, note };
     });
   });
+
+  /** Relativer due:-Wert im getippten Text, z. B. „fr“ – für „aus due:fr“. */
+  function relativeDue(text: string): string | null {
+    const v = text.match(/(?:^|\s)due:(\S+)/)?.[1];
+    return v && !/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+  }
 
   // ---------- Auswahl ----------
 
@@ -790,11 +813,15 @@
     {/if}
   </div>
 
-  {#if edit && editPreview}
-    <div class="statusline edit" aria-live="polite">
-      <strong class="yellowt">Vorschau</strong>
-      {#if editPreview.err}<span class="red">{editPreview.err}</span>{:else}<span>{editPreview.text}</span>{/if}
-      <span class="grow"></span><span class="muted small">Enter speichert die Zeile 1:1</span>
+  {#if linePreview}
+    <div class="statusline {linePreview.mode === 'edit' ? 'edit' : 'preview'}" aria-live="polite">
+      <strong class={linePreview.mode === "edit" ? "yellowt" : "bluet"}>Vorschau</strong>
+      <span>
+        {#each linePreview.parts as part, i (i)}{i ? " · " : ""}<span class:muted={part.muted}>{part.text}</span>{/each}
+      </span>
+      {#if linePreview.note}<span class="muted small">· {linePreview.note}</span>{/if}
+      <span class="grow"></span>
+      <span class="muted small">{linePreview.mode === "edit" ? "Enter speichert die Zeile 1:1" : "Enter speichert"}</span>
     </div>
   {:else if status}
     <div class="statusline {status.kind}" role={status.kind === "err" ? "alert" : "status"}>
@@ -1206,6 +1233,14 @@
   .statusline.filter {
     background: color-mix(in srgb, var(--blue) 10%, transparent);
     border-top-color: var(--blue-ring);
+  }
+  .statusline.preview {
+    background: color-mix(in srgb, var(--blue) 7%, transparent);
+    border-top-color: var(--blue-ring);
+  }
+  .bluet {
+    color: var(--blue);
+    font-weight: 600;
   }
   .statusline.edit {
     background: var(--yellow-bg);

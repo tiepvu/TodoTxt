@@ -7,6 +7,7 @@ use crate::store::Document;
 use crate::view;
 
 mod add;
+pub use add::with_active_project;
 pub mod agenda;
 mod archive;
 pub use archive::plural;

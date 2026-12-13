@@ -1,9 +1,7 @@
 <script lang="ts">
   // Befehlszeile (SPEC 12.4): gleiche Syntax wie die REPL, farbige Tokens,
-  // Hinweis bei relativer Fälligkeit, Datumswähler mit Tab nach due:,
-  // wächst bis 4 Zeilen, gespeichert wird immer eine Zeile.
-  import { api } from "../api";
-  import { parse } from "../dates";
+  // Datumswähler mit Tab nach due:, wächst bis 4 Zeilen, gespeichert wird
+  // immer eine Zeile. Wie die Zeile gelesen wird, zeigt die Vorschau darüber.
 
   let {
     value = $bindable(""),
@@ -36,7 +34,6 @@
   let history: string[] = [];
   let histPos = -1;
   let draft = "";
-  let hint = $state("");
   let lines = $state(1);
 
   /** Fokus in die Befehlszeile, Cursor ans Ende. */
@@ -94,23 +91,9 @@
     return out + "​";
   });
 
-  async function update() {
+  function update() {
     const lh = parseFloat(getComputedStyle(ta).lineHeight) || 22;
     lines = Math.max(1, Math.round((layer.scrollHeight - 16) / lh));
-    const before = value.slice(0, ta.selectionStart);
-    const m = before.match(/(?:^|\s)due:(\S+)$/);
-    if (m && ta.selectionStart === value.length && !/^\d{4}-\d{2}-\d{2}$/.test(m[1])) {
-      const d = await api.resolveDue(m[1]).catch(() => null);
-      hint = d ? `due:${m[1]} → ${shortDate(d)}` : "";
-    } else {
-      hint = "";
-    }
-  }
-
-  function shortDate(d: string) {
-    const x = parse(d);
-    const wd = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][x.getUTCDay()];
-    return `${wd} ${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
   }
 
   function onKey(e: KeyboardEvent) {
@@ -210,9 +193,8 @@
       aria-invalid={error}
     ></textarea>
   </div>
-  {#if hint || lines > 1}
+  {#if lines > 1}
     <div class="side">
-      {#if hint}<span class="mono hint">{hint}</span>{/if}
       {#if lines > 1}<span class="muted small">{Math.min(lines, 4)} von max. 4 Zeilen · gespeichert als 1 Zeile</span>{/if}
     </div>
   {/if}
@@ -296,11 +278,6 @@
     gap: 2px;
     padding-top: 9px;
     max-width: 260px;
-  }
-  .hint {
-    color: var(--green);
-    font-size: 0.93em;
-    white-space: nowrap;
   }
   .small {
     font-size: 0.86em;

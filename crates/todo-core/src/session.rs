@@ -10,7 +10,7 @@ use anyhow::Result;
 use chrono::{Datelike, NaiveDate};
 
 use crate::app::State;
-use crate::commands::{Output, Prompter, Registry, TagKind, execute, tag_counts};
+use crate::commands::{Output, Prompter, Registry, TagKind, execute, tag_counts, with_active_project};
 use crate::filter::{self, Status};
 use crate::task::Task;
 use crate::view::{self, Agenda, Listing};
@@ -86,8 +86,12 @@ pub struct LinePreview {
     /// Die Zeile, wie sie gespeichert würde (relative Fälligkeit aufgelöst)
     pub raw: String,
     pub task: Task,
-    /// Fehlermeldung, z. B. bei ungültiger Fälligkeit
+    /// Meldung, die das Speichern ergäbe – die Oberfläche zeigt sie erst bei Enter
     pub error: Option<String>,
+    /// `due:` steht in der Zeile, ist aber (noch) kein gültiges Datum, z. B. beim Tippen
+    pub due_invalid: bool,
+    /// Beim Erfassen: das aktive Projekt, das angehängt würde (`/use`)
+    pub project_added: Option<String>,
 }
 
 /// Ein Befehl für den Hilfe-Bereich (SPEC 12.5).
@@ -165,11 +169,34 @@ impl Session {
         days
     }
 
+    /// Vorschau beim Bearbeiten (`/edit`): die Zeile 1:1, nur relative Fälligkeit aufgelöst.
     pub fn preview(&self, raw: &str) -> LinePreview {
-        match due::normalize_line(raw, self.state.today()) {
-            Ok(line) => LinePreview { task: parser::parse(&line), raw: line, error: None },
-            Err(e) => LinePreview { task: parser::parse(raw), raw: raw.to_string(), error: Some(e.to_string()) },
+        let mut p = with_due(raw.to_string(), self.state.today());
+        if p.error.is_none() && raw.trim().is_empty() {
+            p.error = Some("Leerer Text – zum Löschen /del verwenden".into());
         }
+        p
+    }
+
+    /// Vorschau beim Erfassen (Freitext, `/add`): wie die Zeile gespeichert würde –
+    /// mit Erstellungsdatum, Priorität vorn und angehängtem aktivem Projekt.
+    pub fn preview_add(&self, text: &str) -> LinePreview {
+        let today = self.state.today();
+        let built = parser::build_add(text, today, self.state.config.date_on_add);
+        let (raw, error) = match built {
+            Ok(raw) => (raw, None),
+            Err(e) => (text.trim().to_string(), Some(e.to_string())),
+        };
+        let mut p = with_due(raw, today);
+        if error.is_some() {
+            p.error = error;
+            return p;
+        }
+        let (raw, added) = with_active_project(&self.state, p.raw);
+        p.task = parser::parse(&raw);
+        p.raw = raw;
+        p.project_added = added;
+        p
     }
 
     pub fn help(&self) -> Vec<HelpEntry> {
@@ -188,6 +215,20 @@ impl Session {
                 }
             })
             .collect()
+    }
+}
+
+/// Löst relative Fälligkeit auf; ist ein `due:` ungültig, bleibt die Zeile, wie sie ist.
+fn with_due(raw: String, today: NaiveDate) -> LinePreview {
+    match due::normalize_line(&raw, today) {
+        Ok(line) => LinePreview { task: parser::parse(&line), raw: line, error: None, due_invalid: false, project_added: None },
+        Err(e) => LinePreview {
+            task: parser::parse(&raw),
+            raw,
+            error: Some(e.to_string()),
+            due_invalid: true,
+            project_added: None,
+        },
     }
 }
 

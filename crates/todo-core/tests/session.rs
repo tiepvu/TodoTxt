@@ -106,3 +106,30 @@ fn queries_for_the_views() {
     assert!(s.refresh().unwrap());
     assert_eq!(s.list("").unwrap().total, 1);
 }
+
+#[test]
+fn preview_for_capture_and_edit_behave_alike() {
+    let (_dir, mut s) = session("a\n");
+    // Erfassen: Datum, Priorität vorn, relative Fälligkeit, aktives Projekt
+    let p = s.preview_add("(A) Steuer due:fr");
+    assert_eq!(p.raw, "(A) 2026-12-12 Steuer due:2026-12-18");
+    assert!(p.error.is_none() && !p.due_invalid && p.project_added.is_none());
+    s.run("/use privat", &Answers::default()).unwrap();
+    let p = s.preview_add("Steuer");
+    assert_eq!((p.raw.as_str(), p.project_added.as_deref()), ("2026-12-12 Steuer +privat", Some("+privat")));
+    assert_eq!(s.preview_add("Steuer +digra").project_added, None);
+
+    // Unvollständige Fälligkeit: übrige Felder bleiben, Fehler erst beim Speichern
+    let p = s.preview_add("(B) Text +x due:2026-12-1");
+    assert!(p.due_invalid && p.error.is_some());
+    // +x steht im Text, also wird das aktive Projekt nicht angehängt
+    assert_eq!((p.task.priority, p.task.projects.len(), p.project_added), (Some('B'), 1, None));
+    let p = s.preview("(B) 2026-12-01 Login due:");
+    assert!(p.due_invalid && p.error.unwrap().contains("Ungültige Fälligkeit"));
+    assert_eq!(p.task.priority, Some('B'));
+
+    // Unterschiede laut Spec bleiben: x vorne beim Erfassen abgelehnt, beim Bearbeiten erlaubt
+    assert!(s.preview_add("x Achse").error.is_some());
+    assert!(s.preview("x 2026-12-12 Achse").task.done);
+    assert!(s.preview("   ").error.unwrap().contains("Leerer Text"));
+}
