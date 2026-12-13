@@ -52,6 +52,10 @@
   let helpFor = $state<string | null>(null);
   let historyOpen = $state(false);
   let picker = $state<{ start: ISODate; target: "cmd" | number } | null>(null);
+  // Kalender ohne Fokus, solange der Cursor in einem due:-Wort steht (SPEC 12.4)
+  let dueWord = $state<string | null>(null);
+  let dueDismissed = $state<string | null>(null);
+  let dueDate = $state<ISODate | null>(null);
   let pendingPri = $state<number | null>(null);
   let log = $state<{ line: string; result: string; ok: boolean }[]>([]);
 
@@ -357,6 +361,18 @@
     const v = text.match(/(?:^|\s)due:(\S+)/)?.[1];
     return v && !/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
   }
+
+  $effect(() => {
+    const w = dueWord;
+    if (w === null || w === "") {
+      dueDate = null;
+      return;
+    }
+    api.resolveDue(w).then((d) => {
+      if (dueWord === w) dueDate = d;
+    }).catch(() => (dueDate = null));
+  });
+  const passivePicker = $derived(area === "cmd" && dueWord !== null && dueDismissed !== dueWord && !picker && !confirm && helpFor === null && !historyOpen);
 
   // ---------- Auswahl ----------
 
@@ -841,7 +857,15 @@
     error={cmdError}
     {candidates}
     onsubmit={submit}
-    onescape={() => (edit ? cancelEdit() : (status = status?.kind === "err" ? null : status, focusContent()))}
+    onescape={() => {
+      // Erst den Kalender ausblenden, dann wie gewohnt
+      if (passivePicker) return void (dueDismissed = dueWord);
+      edit ? cancelEdit() : ((status = status?.kind === "err" ? null : status), focusContent());
+    }}
+    ondue={(v) => {
+      if (v !== dueWord) dueDismissed = null;
+      dueWord = v;
+    }}
     onfocus={() => (area = "cmd")}
     onpicker={async (v) => {
       const d = v ? await api.resolveDue(v).catch(() => null) : null;
@@ -858,6 +882,8 @@
 
   {#if picker}
     <DatePicker start={picker.start} {today} onpick={pick} oncancel={() => { const t = picker?.target; picker = null; t === "cmd" ? focusCmd() : focusContent(); }} />
+  {:else if passivePicker}
+    <DatePicker passive start={dueDate ?? today} marked={!!dueDate} {today} onpick={(d) => bar?.insertDue(d)} oncancel={() => (dueDismissed = dueWord)} />
   {/if}
   {#if confirm}
     <Confirm

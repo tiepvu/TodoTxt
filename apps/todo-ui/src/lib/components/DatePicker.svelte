@@ -9,7 +9,18 @@
     today,
     onpick,
     oncancel,
-  }: { start: ISODate; today: ISODate; onpick: (d: ISODate) => void; oncancel: () => void } = $props();
+    passive = false,
+    marked = true,
+  }: {
+    start: ISODate;
+    today: ISODate;
+    onpick: (d: ISODate) => void;
+    oncancel: () => void;
+    /** Nur anzeigen, ohne Fokus: erscheint beim Tippen von due: (SPEC 12.4) */
+    passive?: boolean;
+    /** Tag hervorheben (false, solange der getippte Wert kein Datum ergibt) */
+    marked?: boolean;
+  } = $props();
 
   // Startwert einmal übernehmen; danach wählt der Benutzer
   // svelte-ignore state_referenced_locally
@@ -29,7 +40,14 @@
     api.month(y, m).then((rows) => (counts = new Map(rows))).catch(() => (counts = new Map()));
   });
 
-  onMount(() => box.focus());
+  onMount(() => {
+    if (!passive) box.focus();
+  });
+
+  // Ohne Fokus folgt der Kalender dem getippten Wert
+  $effect(() => {
+    if (passive) sel = start;
+  });
 
   function key(e: KeyboardEvent) {
     const moves: Record<string, () => ISODate> = {
@@ -69,7 +87,9 @@
   });
 </script>
 
-<div class="picker" role="dialog" aria-label="Fälligkeit wählen" tabindex="-1" bind:this={box} onkeydown={key}>
+<!-- Ohne Fokus: Mausklick darf der Befehlszeile den Fokus nicht nehmen -->
+<div class="picker" class:passive role="dialog" aria-label="Fälligkeit wählen" tabindex="-1" bind:this={box} onkeydown={key}
+  onmousedown={(e) => passive && e.preventDefault()}>
   <div class="head">
     <strong>{MONTHS[month - 1]} {year}</strong>
     <span class="kbd">Bild ↑ ↓</span>
@@ -81,7 +101,7 @@
         class="d mono"
         class:out={Number(d.slice(5, 7)) !== month}
         class:today={d === today}
-        class:sel={d === sel}
+        class:sel={marked && d === sel}
         tabindex="-1"
         aria-pressed={d === sel}
         onclick={() => onpick(d)}
@@ -91,12 +111,21 @@
       </button>
     {/each}
   </div>
-  <div class="foot"><strong>{label(sel)}{sel.slice(0, 4)}</strong><span class="muted">{info}</span></div>
+  {#if marked}
+    <div class="foot"><strong>{label(sel)}{sel.slice(0, 4)}</strong><span class="muted">{info}</span></div>
+  {:else}
+    <div class="foot muted">Noch kein Datum – weitertippen, z. B. fr, 3d, 24</div>
+  {/if}
   <div class="keys">
-    <span><span class="kbd">Enter</span> einsetzen</span>
-    <span><span class="kbd">Esc</span> zurück</span>
-    <span><span class="kbd">h</span> heute</span>
-    <span><span class="kbd">1–31</span> Tag</span>
+    {#if passive}
+      <span><span class="kbd">Tab</span> im Kalender wählen</span>
+      <span><span class="kbd">Esc</span> ausblenden</span>
+    {:else}
+      <span><span class="kbd">Enter</span> einsetzen</span>
+      <span><span class="kbd">Esc</span> zurück</span>
+      <span><span class="kbd">h</span> heute</span>
+      <span><span class="kbd">1–31</span> Tag</span>
+    {/if}
   </div>
 </div>
 
@@ -116,6 +145,9 @@
     gap: 10px;
     z-index: 20;
     outline: none;
+  }
+  .picker.passive {
+    border-color: var(--line2);
   }
   .head,
   .foot {

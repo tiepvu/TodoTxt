@@ -15,6 +15,7 @@
     onfocus,
     onpicker,
     onnotice,
+    ondue = () => {},
   }: {
     value?: string;
     prompt?: string;
@@ -27,6 +28,8 @@
     onfocus: () => void;
     onpicker: (current: string) => void;
     onnotice: (text: string) => void;
+    /** Wert des due:-Worts vor dem Cursor ("" direkt nach „due:“), sonst null */
+    ondue?: (value: string | null) => void;
   } = $props();
 
   let ta: HTMLTextAreaElement;
@@ -94,6 +97,16 @@
   function update() {
     const lh = parseFloat(getComputedStyle(ta).lineHeight) || 22;
     lines = Math.max(1, Math.round((layer.scrollHeight - 16) / lh));
+    reportDue();
+  }
+
+  /** Meldet, ob der Cursor gerade in einem due:-Wort steht (für den Kalender). */
+  function reportDue() {
+    if (!ta || document.activeElement !== ta) return ondue(null);
+    const pos = ta.selectionStart;
+    const before = value.slice(0, pos).match(/(?:^|\s)due:(\S*)$/);
+    const after = /^\S/.test(value.slice(pos));
+    ondue(before && !after ? before[1] : null);
   }
 
   function onKey(e: KeyboardEvent) {
@@ -190,6 +203,9 @@
       onfocus={onfocus}
       onscroll={() => (layer.style.transform = `translateY(${-ta.scrollTop}px)`)}
       oninput={() => (histPos = -1)}
+      onkeyup={reportDue}
+      onclick={reportDue}
+      onblur={() => ondue(null)}
       aria-invalid={error}
     ></textarea>
   </div>
