@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Eingabezeichen der Befehlszeile und Haken für „erledigt“, Farben aus src/app.css.
+       Der Rand entspricht dem Raster für macOS-Icons (824 von 1024). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d4659"/>
+      <stop offset="1" stop-color="#1a1e27"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <rect x="104" y="104" width="816" height="816" rx="182" fill="none" stroke="#566075" stroke-width="8"/>
+  <g fill="none" stroke-width="84" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M250 396 L366 512 L250 628" stroke="#6cb6ff"/>
+    <path d="M520 532 L612 628 L776 396" stroke="#99c794"/>
+  </g>
+</svg>
