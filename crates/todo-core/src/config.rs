@@ -309,6 +309,12 @@ pub fn has_entry(path: &Path, key: &str) -> bool {
     }
 }
 
+/// Lässt sich die Konfiguration überhaupt verwenden? `false` bei ungültigem TOML oder
+/// relativem `file` – dann behält die laufende App ihre bisherigen Einstellungen (SPEC 12.8).
+pub fn is_usable(text: &str) -> bool {
+    text.parse::<toml::Table>().is_ok() && parse(text).is_ok()
+}
+
 /// Woher die App den Pfad zur todo.txt hat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -409,6 +415,14 @@ mod tests {
         assert!(set_entry(&path, "file", ConfigValue::Str("relativ.txt".into())).is_err());
         assert!(set_entry(&path, "app.font_size", ConfigValue::Int(5)).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "agenda_days = 3\n");
+    }
+
+    #[test]
+    fn usable_unless_toml_or_file_is_broken() {
+        assert!(is_usable(""));
+        assert!(is_usable("agenda_days = 99\nfoo = 1\n")); // nur Warnungen
+        assert!(!is_usable("file = \"/tmp/to"));
+        assert!(!is_usable("file = \"todo.txt\""));
     }
 
     #[test]

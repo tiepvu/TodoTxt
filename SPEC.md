@@ -468,7 +468,7 @@ font_size = 14
 | `date_on_add` | `true` | Erstellungsdatum bei `/add` setzen |
 | `color` | `true` | Farben verwenden |
 | `default_sort` | `["priority", "due", "created"]` | Sortierschlüssel für `/ls` in dieser Reihenfolge; erlaubt sind `priority`, `due`, `created`. Als letzter Schlüssel gilt immer die Reihenfolge in der Datei |
-| `start_view` | `"agenda"` | Version 3: was nach dem Start gezeigt wird – `"agenda"`, `"ls"` oder `"none"`; gilt für REPL und Desktop-App |
+| `start_view` | `"agenda"` | Version 3: was nach dem Start gezeigt wird – `"agenda"`, `"ls"` oder `"none"`; gilt für REPL und Desktop-App. `"none"` wirkt nur in der REPL, die App zeigt dann die Agenda |
 | `agenda_days` | `3` | Version 3: Anzahl der Tage in `/agenda` ab heute (heute mitgezählt), erlaubt `1`–`14` |
 | `[app] theme` | `"system"` | Version 4, nur Desktop-App: `"system"`, `"hell"` oder `"dunkel"` |
 | `[app] font_size` | `14` | Version 4, nur Desktop-App: Schriftgröße in Pixeln, erlaubt `11`–`22` |
@@ -757,13 +757,14 @@ Wird die App aus Dock, Finder oder Startmenü gestartet, sieht sie keine Umgebun
 
 - Eigene Ansicht mit allen Einträgen aus Abschnitt 9, gruppiert nach „Datei“, „Allgemein – CLI und App“ und „App“. Jede Zeile zeigt Bezeichnung, Schlüssel in der Datei, aktuellen Wert und Herkunft: „aus config.toml“, „aus TODO_FILE“, „Standard“ oder „nur CLI“
 - Komplett per Tastatur: `j k` wählen, `← →` wechselt zwischen festen Werten (z. B. Startansicht, Design, Ja/Nein), `Enter` ändert Text- und Zahlenwerte, `Entf` setzt auf den Standard zurück (Eintrag wird aus der Datei entfernt), `o` öffnet `config.toml` im Standard-Editor des Systems, `Esc` zurück zur vorherigen Ansicht
-- Jede Änderung wird sofort gespeichert (Abschnitt 9) und in der Statuszeile bestätigt, z. B. `Gespeichert: start_view = "agenda" in config.toml`
-- Es gelten dieselben Regeln wie beim Lesen: relative Pfade sind nicht erlaubt, ungültige Werte werden mit Fehlermeldung abgelehnt und der bisherige Wert bleibt
+- Jede Änderung wird sofort gespeichert (Abschnitt 9) und in der Statuszeile bestätigt, z. B. `Gespeichert: start_view = "agenda" in config.toml`; `Strg Z` nimmt Einstellungen nicht zurück und wird dort nicht angeboten
+- Es gelten dieselben Regeln wie beim Lesen: relative Pfade sind nicht erlaubt, ungültige Werte werden mit Fehlermeldung abgelehnt und der bisherige Wert bleibt. Ein neuer Pfad für `file` wird nur gespeichert, wenn sein Verzeichnis existiert und sich die Datei lesen lässt
 - Ein Wert aus `TODO_FILE` lässt sich nicht in der App ändern; die Zeile weist darauf hin
-- Die App beobachtet `config.toml`; Änderungen im Editor werden sofort übernommen
-- Darstellung (`theme`, `font_size`) wirkt sofort. `start_view` wirkt beim nächsten Start; `agenda_days` und `default_sort` beim nächsten Anzeigen der Ansicht
+- Die App beobachtet `config.toml`; Änderungen im Editor werden sofort übernommen, auch `file` und auch auf der geöffneten Einstellungsseite. Das gilt ebenso, wenn die Datei oder ihr Verzeichnis erst später entsteht
+- Ist `config.toml` nach dem Bearbeiten fehlerhaft oder lässt sich die neue Datei nicht öffnen, arbeitet die App mit den bisherigen Einstellungen bzw. der bisherigen Datei weiter und zeigt eine Warnung
+- Darstellung (`theme`, `font_size`) wirkt sofort; `theme = "system"` folgt dem System auch im laufenden Betrieb. `start_view` wirkt beim nächsten Start; `agenda_days` und `default_sort` beim nächsten Anzeigen der Ansicht
 
-**Datei wechseln:** Ändert sich `file`, lädt die App die neue Datei. Der Undo-Stapel wird geleert, weil sich seine Schritte auf die alte Datei beziehen (wie nach `/archive`), und ein aktives Projekt (`/use`) wird aufgehoben.
+**Datei wechseln:** Ändert sich `file`, lädt die App die neue Datei. Der Undo-Stapel wird geleert, weil sich seine Schritte auf die alte Datei beziehen (wie nach `/archive`), und ein aktives Projekt (`/use`) wird aufgehoben. Eine angefangene Bearbeitung oder Rückfrage wird abgebrochen, weil sich ihre Nummer auf die alte Datei bezieht.
 
 **Erster Start:** Greift keine der Regeln 1–3, zeigt die App statt der Agenda einen Einrichtungsdialog:
 

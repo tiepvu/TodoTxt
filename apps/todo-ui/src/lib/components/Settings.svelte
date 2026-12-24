@@ -14,7 +14,7 @@
   type Kind = { label: string; group: string; choices?: [unknown, string][]; text?: "path" | "int" | "sort"; note?: string };
   const meta: Record<string, Kind> = {
     file: { label: "todo.txt", group: "Datei", text: "path" },
-    start_view: { label: "Startansicht", group: "Allgemein – CLI und App", choices: [["Agenda", "Agenda"], ["Ls", "Liste"], ["None", "Nichts"]] },
+    start_view: { label: "Startansicht", group: "Allgemein – CLI und App", choices: [["Agenda", "Agenda"], ["Ls", "Liste"], ["None", "Nichts (nur CLI)"]] },
     agenda_days: { label: "Tage in der Agenda", group: "Allgemein – CLI und App", text: "int", note: "1–14" },
     date_on_add: { label: "Erstellungsdatum bei neuen Aufgaben", group: "Allgemein – CLI und App", choices: [[true, "Ja"], [false, "Nein"]] },
     default_sort: { label: "Sortierung der Liste", group: "Allgemein – CLI und App", text: "sort", note: "z. B. priority due created" },
@@ -39,9 +39,11 @@
   async function load() {
     rows = await api.settings();
   }
-  onMount(async () => {
-    await load();
-    box.focus();
+  onMount(() => box.focus());
+  // Auch nach Änderungen im Editor: `info` wird bei jeder neuen Konfiguration ersetzt
+  $effect(() => {
+    void info;
+    load();
   });
 
   function show(r: SettingRow): string {
@@ -56,9 +58,8 @@
       const v = value !== null && toFile[key] ? toFile[key][value as string] : value;
       const next = await api.setSetting(key, v);
       onchanged(next);
-      await load();
       onstatus("ok", value === null ? `Zurückgesetzt: ${key} gilt wieder mit Standardwert` : `Gespeichert: ${key} = ${JSON.stringify(v)} in config.toml · ${shown}`,
-        key === "start_view" ? "gilt ab dem nächsten Start von CLI und App" : key === "file" ? "neue Datei geladen · Undo und /use zurückgesetzt" : "");
+        key === "start_view" ? value === "None" ? "gilt ab dem nächsten Start der CLI · die App zeigt die Agenda" : "gilt ab dem nächsten Start von CLI und App" : key === "file" ? "neue Datei geladen · Undo und /use zurückgesetzt" : "");
     } catch (e) {
       onstatus("err", `Fehler: ${e}`);
     }

@@ -30,10 +30,26 @@ fn err(e: impl std::fmt::Display) -> String {
 struct Inner {
     session: Option<Session>,
     source: Option<FileSource>,
-    watcher: Option<RecommendedWatcher>,
+    start_view: StartView,
+    app: AppConfig,
 }
 
-struct AppState(Mutex<Inner>);
+#[derive(Default)]
+struct AppState {
+    inner: Mutex<Inner>,
+    /// Eigener Mutex: Der Rückruf der Überwachung sperrt `inner`. Würde sie unter dieser
+    /// Sperre ersetzt, könnten beide aufeinander warten.
+    watch: Mutex<Option<Watch>>,
+}
+
+/// Laufende Überwachung und wofür sie eingerichtet wurde.
+struct Watch {
+    _watcher: RecommendedWatcher,
+    todo: Option<PathBuf>,
+    /// Beobachtetes Verzeichnis für config.toml: das eigene oder, solange es fehlt,
+    /// das nächste vorhandene darüber
+    config_base: Option<PathBuf>,
+}
 
 /// Was das Frontend beim Start und nach Änderungen der Konfiguration braucht.
 #[derive(Serialize)]
@@ -52,53 +68,90 @@ struct Info {
     warnings: Vec<String>,
 }
 
-fn read_config() -> (Config, AppConfig, Vec<String>) {
-    let Some(path) = config::config_path() else {
-        return (Config::default(), AppConfig::default(), vec![]);
-    };
-    let Ok(text) = fs::read_to_string(&path) else {
-        return (Config::default(), AppConfig::default(), vec![]);
-    };
+struct ConfigFile {
+    cfg: Config,
+    app: AppConfig,
+    warnings: Vec<String>,
+    /// `false` bei ungültigem TOML oder relativem `file`
+    usable: bool,
+}
+
+fn read_config() -> ConfigFile {
+    let text = config::config_path().and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
     let (app, mut warnings) = config::parse_app(&text);
-    match config::parse(&text) {
+    let usable = config::is_usable(&text);
+    let cfg = match config::parse(&text) {
         Ok((cfg, w)) => {
             warnings.extend(w);
-            (cfg, app, warnings)
+            cfg
         }
         Err(e) => {
             warnings.push(e);
-            (Config::default(), app, warnings)
+            Config::default()
         }
-    }
+    };
+    ConfigFile { cfg, app, warnings, usable }
 }
 
 fn today() -> NaiveDate {
     chrono::Local::now().date_naive()
 }
 
-/// Öffnet die Datei nach der Dateisuche der App und startet die Überwachung.
-fn open(handle: &AppHandle, inner: &mut Inner) -> Res<Info> {
-    let (cfg, app, warnings) = read_config();
-    let start_view = cfg.start_view;
-    let found = config::app_todo_file(&cfg);
-    let (session, source) = match found {
-        Some((path, source)) => {
-            let store = Store::new(path.clone());
-            match store.target().parent() {
-                Some(dir) if dir.is_dir() => {}
-                _ => return Err(format!("Verzeichnis für {} existiert nicht", path.display())),
-            }
-            (Some(Session::new(State::open(store, cfg).map_err(err)?)), Some(source))
-        }
-        None => (None, None),
-    };
-    inner.session = session;
-    inner.source = source;
-    inner.watcher = watch(handle, inner.session.as_ref().map(|s| s.state.store.target()));
-    Ok(info(inner, start_view, app, warnings))
+/// Öffnet die Datei nach der Dateisuche der App; `None` = erster Start.
+/// Ändert nichts am laufenden Zustand, damit ein Fehler die bisherige Datei offen lässt.
+fn open_session(cfg: &Config) -> Res<Option<(Session, FileSource)>> {
+    let Some((path, source)) = config::app_todo_file(cfg) else { return Ok(None) };
+    let store = Store::new(path.clone());
+    if !store.target().parent().is_some_and(Path::is_dir) {
+        return Err(format!("Verzeichnis für {} existiert nicht", path.display()));
+    }
+    Ok(Some((Session::new(State::open(store, cfg.clone()).map_err(err)?), source)))
 }
 
-fn info(inner: &Inner, start_view: StartView, app: AppConfig, warnings: Vec<String>) -> Info {
+impl Inner {
+    /// Neue Datei übernehmen: Undo-Stapel und /use gehören zur alten (SPEC 12.8).
+    fn install(&mut self, opened: Option<(Session, FileSource)>) {
+        (self.session, self.source) = match opened {
+            Some((session, source)) => (Some(session), Some(source)),
+            None => (None, None),
+        };
+    }
+
+    /// Konfiguration nach einer Änderung übernehmen, bei neuem `file` auch die Datei.
+    fn apply(&mut self, file: ConfigFile) -> Info {
+        let ConfigFile { cfg, app, mut warnings, usable } = file;
+        if !usable {
+            // z. B. mitten im Bearbeiten gespeichert: nicht auf Standardwerte zurückfallen
+            for w in &mut warnings {
+                *w = w.replace(", es gelten die Standardwerte", ""); // gilt nur beim Start
+            }
+            warnings.push("config.toml ist fehlerhaft – die bisherigen Einstellungen gelten weiter".into());
+            return info(self, warnings);
+        }
+        self.start_view = cfg.start_view;
+        self.app = app;
+        let found = config::app_todo_file(&cfg);
+        let target = found.as_ref().map(|(p, _)| Store::new(p.clone()).target());
+        let current = self.session.as_ref().map(|s| s.state.store.target());
+        if target == current {
+            self.source = found.map(|(_, source)| source);
+        } else {
+            match open_session(&cfg) {
+                Ok(opened) => self.install(opened),
+                Err(e) => warnings.push(match &current {
+                    Some(old) => format!("{e} – weiter mit {}", old.display()),
+                    None => e,
+                }),
+            }
+        }
+        if let Some(s) = self.session.as_mut() {
+            s.state.config = cfg;
+        }
+        info(self, warnings)
+    }
+}
+
+fn info(inner: &Inner, warnings: Vec<String>) -> Info {
     let s = inner.session.as_ref();
     Info {
         needs_setup: s.is_none(),
@@ -106,8 +159,8 @@ fn info(inner: &Inner, start_view: StartView, app: AppConfig, warnings: Vec<Stri
         file_exists: s.is_some_and(|s| s.state.file_exists()),
         source: inner.source,
         config_path: config::config_path().map(|p| p.display().to_string()),
-        start_view,
-        app,
+        start_view: inner.start_view,
+        app: inner.app,
         today: s.map_or_else(today, |s| s.state.today()),
         active_project: s.and_then(|s| s.state.active_project.clone()),
         version: env!("CARGO_PKG_VERSION"),
@@ -115,21 +168,57 @@ fn info(inner: &Inner, start_view: StartView, app: AppConfig, warnings: Vec<Stri
     }
 }
 
-/// Beobachtet das Verzeichnis von todo.txt und das der Konfiguration.
-fn watch(handle: &AppHandle, todo: Option<PathBuf>) -> Option<RecommendedWatcher> {
-    let cfg_path = config::config_path();
-    let todo_c = todo.clone();
-    let cfg_c = cfg_path.clone();
+/// Nächstes vorhandenes Verzeichnis über `path`.
+fn nearest_dir(path: &Path) -> Option<PathBuf> {
+    path.ancestors().skip(1).find(|d| d.is_dir()).map(Path::to_path_buf)
+}
+
+/// Schreibweisen, unter denen Ereignisse zu `path` ankommen können: Das System meldet
+/// aufgelöste Verzeichnisse, auch wenn z. B. `~/.config` ein Symlink ist.
+fn event_paths(path: Option<&Path>) -> Vec<PathBuf> {
+    let Some(path) = path else { return vec![] };
+    let mut out = vec![path.to_path_buf()];
+    if let (Some(dir), Some(name)) = (path.parent().and_then(|d| d.canonicalize().ok()), path.file_name()) {
+        out.push(dir.join(name));
+    }
+    out
+}
+
+/// Richtet die Überwachung von todo.txt und config.toml ein, falls sich seit dem letzten
+/// Mal die Datei geändert hat oder das Verzeichnis der Konfiguration neu entstanden ist.
+/// Nur ohne Sperre auf `inner` aufrufen.
+fn ensure_watch(handle: &AppHandle, state: &AppState) {
+    let todo = state.inner.lock().ok().and_then(|i| i.session.as_ref().map(|s| s.state.store.target()));
+    let config_path = config::config_path();
+    let config_base = config_path.as_deref().and_then(nearest_dir);
+    let Ok(mut slot) = state.watch.lock() else { return };
+    if slot.as_ref().is_some_and(|w| w.todo == todo && w.config_base == config_base) {
+        return;
+    }
+    *slot = watch(handle, todo, config_path, config_base);
+}
+
+fn watch(
+    handle: &AppHandle,
+    todo: Option<PathBuf>,
+    config_path: Option<PathBuf>,
+    config_base: Option<PathBuf>,
+) -> Option<Watch> {
+    let todo_paths = event_paths(todo.as_deref());
+    let config_paths = event_paths(config_path.as_deref());
+    let base = config_base.clone();
     let handle = handle.clone();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         let Ok(event) = res else { return };
-        let touches = |p: &Option<PathBuf>| p.as_ref().is_some_and(|p| event.paths.iter().any(|e| e == p));
-        if touches(&cfg_c) {
+        let touches = |paths: &[PathBuf]| event.paths.iter().any(|e| paths.contains(e));
+        // Verzeichnis der Konfiguration neu angelegt: `reload_config` hängt die Überwachung um
+        let moved = config_path.as_deref().and_then(nearest_dir) != base;
+        if touches(&config_paths) || moved {
             let _ = handle.emit("config-changed", ());
         }
-        if touches(&todo_c) {
+        if touches(&todo_paths) {
             let state = handle.state::<AppState>();
-            let changed = match state.0.lock() {
+            let changed = match state.inner.lock() {
                 Ok(mut inner) => inner.session.as_mut().is_some_and(|s| s.refresh().unwrap_or(true)),
                 Err(_) => false,
             };
@@ -139,16 +228,15 @@ fn watch(handle: &AppHandle, todo: Option<PathBuf>) -> Option<RecommendedWatcher
         }
     })
     .ok()?;
-    for p in [todo.as_deref(), cfg_path.as_deref()].into_iter().flatten() {
-        if let Some(dir) = p.parent().filter(|d| d.is_dir()) {
-            let _ = watcher.watch(dir, RecursiveMode::NonRecursive);
-        }
+    let todo_dir = todo.as_deref().and_then(Path::parent).filter(|d| d.is_dir());
+    for dir in [todo_dir, config_base.as_deref()].into_iter().flatten() {
+        let _ = watcher.watch(dir, RecursiveMode::NonRecursive);
     }
-    Some(watcher)
+    Some(Watch { _watcher: watcher, todo, config_base })
 }
 
 fn with_session<T>(state: &TauriState<AppState>, f: impl FnOnce(&mut Session) -> Res<T>) -> Res<T> {
-    let mut inner = state.0.lock().map_err(err)?;
+    let mut inner = state.inner.lock().map_err(err)?;
     match inner.session.as_mut() {
         Some(s) => f(s),
         None => Err("Noch keine todo.txt gewählt".into()),
@@ -159,8 +247,18 @@ fn with_session<T>(state: &TauriState<AppState>, f: impl FnOnce(&mut Session) ->
 
 #[tauri::command]
 fn init(handle: AppHandle, state: TauriState<AppState>) -> Res<Info> {
-    let mut inner = state.0.lock().map_err(err)?;
-    open(&handle, &mut inner)
+    let ConfigFile { cfg, app, warnings, .. } = read_config();
+    let result = (|| {
+        let mut inner = state.inner.lock().map_err(err)?;
+        inner.start_view = cfg.start_view;
+        inner.app = app;
+        let opened = open_session(&cfg)?;
+        inner.install(opened);
+        Ok(info(&inner, warnings))
+    })();
+    // Auch nach einem Fehler: Eine Korrektur in config.toml soll ohne Neustart greifen
+    ensure_watch(&handle, &state);
+    result
 }
 
 /// Erster Start: Pfad prüfen, als `file` speichern, öffnen (SPEC 12.8).
@@ -173,10 +271,17 @@ fn setup_file(handle: AppHandle, state: TauriState<AppState>, path: String) -> R
     if !p.parent().is_some_and(Path::is_dir) {
         return Err(format!("Verzeichnis {} existiert nicht", p.parent().unwrap_or(&p).display()));
     }
+    open_session(&Config { file: Some(p), ..Config::default() })?;
     let cfg_path = config::config_path().ok_or("Kein Ort für config.toml gefunden")?;
     config::set_entry(&cfg_path, "file", ConfigValue::Str(path.trim().to_string())).map_err(err)?;
-    let mut inner = state.0.lock().map_err(err)?;
-    open(&handle, &mut inner)
+    reload(&handle, &state)
+}
+
+/// Konfiguration lesen, übernehmen und die Überwachung anpassen.
+fn reload(handle: &AppHandle, state: &AppState) -> Res<Info> {
+    let info = state.inner.lock().map_err(err)?.apply(read_config());
+    ensure_watch(handle, state);
+    Ok(info)
 }
 
 /// Pfad-Vervollständigung für den Einrichtungsdialog.
@@ -289,13 +394,23 @@ struct SettingRow {
 }
 
 #[tauri::command]
-fn settings() -> Res<Vec<SettingRow>> {
-    let (cfg, app, _) = read_config();
+fn settings(state: TauriState<AppState>) -> Res<Vec<SettingRow>> {
+    let ConfigFile { mut cfg, mut app, usable, .. } = read_config();
+    if !usable {
+        // Zeigen, was wirklich gilt (siehe `Inner::apply`)
+        let inner = state.inner.lock().map_err(err)?;
+        app = inner.app;
+        if let Some(s) = &inner.session {
+            cfg = s.state.config.clone();
+        }
+    }
     let path = config::config_path();
     let env_file = std::env::var("TODO_FILE").ok().filter(|s| !s.is_empty());
     let row = |key: &'static str, current: serde_json::Value| {
         let source = if key == "file" && env_file.is_some() {
             "aus TODO_FILE"
+        } else if !usable {
+            "config.toml fehlerhaft"
         } else if path.as_deref().is_some_and(|p| config::has_entry(p, key)) {
             "aus config.toml"
         } else {
@@ -343,36 +458,30 @@ fn to_config_value(v: serde_json::Value) -> Res<ConfigValue> {
 #[tauri::command]
 fn set_setting(handle: AppHandle, state: TauriState<AppState>, key: String, value: Option<serde_json::Value>) -> Res<Info> {
     let path = config::config_path().ok_or("Kein Ort für config.toml gefunden")?;
-    if key == "file" && std::env::var("TODO_FILE").is_ok_and(|s| !s.is_empty()) {
-        return Err("Die Datei kommt aus TODO_FILE und lässt sich hier nicht ändern".into());
+    let value = value.map(to_config_value).transpose()?;
+    if key == "file" {
+        if std::env::var("TODO_FILE").is_ok_and(|s| !s.is_empty()) {
+            return Err("Die Datei kommt aus TODO_FILE und lässt sich hier nicht ändern".into());
+        }
+        // Erst prüfen, ob sich die Datei öffnen lässt, dann speichern (SPEC 12.8)
+        if let Some(ConfigValue::Str(s)) = &value {
+            let file = config::expand_tilde(s);
+            if file.is_absolute() {
+                open_session(&Config { file: Some(file), ..Config::default() })?;
+            }
+        }
     }
     match value {
-        Some(v) => config::set_entry(&path, &key, to_config_value(v)?).map_err(err)?,
+        Some(v) => config::set_entry(&path, &key, v).map_err(err)?,
         None => config::remove_entry(&path, &key).map_err(err)?,
     }
-    let mut inner = state.0.lock().map_err(err)?;
-    if key == "file" {
-        // Neue Datei: Undo-Stapel und /use gehören zur alten (SPEC 12.8)
-        return open(&handle, &mut inner);
-    }
-    let (cfg, app, warnings) = read_config();
-    if let Some(s) = inner.session.as_mut() {
-        let file = s.state.config.file.clone();
-        s.state.config = Config { file, ..cfg.clone() };
-    }
-    Ok(info(&inner, cfg.start_view, app, warnings))
+    reload(&handle, &state)
 }
 
 /// Konfiguration neu lesen, z. B. nach Bearbeiten im Editor.
 #[tauri::command]
-fn reload_config(state: TauriState<AppState>) -> Res<Info> {
-    let mut inner = state.0.lock().map_err(err)?;
-    let (cfg, app, warnings) = read_config();
-    if let Some(s) = inner.session.as_mut() {
-        let file = s.state.config.file.clone();
-        s.state.config = Config { file, ..cfg.clone() };
-    }
-    Ok(info(&inner, cfg.start_view, app, warnings))
+fn reload_config(handle: AppHandle, state: TauriState<AppState>) -> Res<Info> {
+    reload(&handle, &state)
 }
 
 /// Legt config.toml bei Bedarf an und liefert den Pfad zum Öffnen im Editor.
@@ -393,7 +502,7 @@ pub fn run_app() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState(Mutex::new(Inner::default())))
+        .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             init,
             setup_file,
@@ -416,4 +525,61 @@ pub fn run_app() {
         ])
         .run(tauri::generate_context!())
         .expect("todo konnte nicht gestartet werden");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(cfg: Config, usable: bool) -> ConfigFile {
+        ConfigFile { cfg, app: AppConfig::default(), warnings: vec![], usable }
+    }
+
+    fn with_file(p: &Path) -> Config {
+        Config { file: Some(p.to_path_buf()), ..Config::default() }
+    }
+
+    fn current(inner: &Inner) -> PathBuf {
+        inner.session.as_ref().unwrap().state.store.target()
+    }
+
+    #[test]
+    fn config_change_switches_file_only_if_it_opens() {
+        if std::env::var("TODO_FILE").is_ok_and(|s| !s.is_empty()) {
+            return; // hätte Vorrang vor `file`
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let (one, two) = (root.join("eins.txt"), root.join("zwei.txt"));
+        fs::write(&one, "Eins\n").unwrap();
+        fs::write(&two, "Zwei\n").unwrap();
+        let mut inner = Inner::default();
+        inner.apply(file(with_file(&one), true));
+        assert_eq!(current(&inner), one);
+
+        // Gleiche Datei, andere Werte: Sitzung (Undo, /use) bleibt erhalten
+        inner.session.as_mut().unwrap().state.active_project = Some("+x".into());
+        inner.apply(file(Config { agenda_days: 7, ..with_file(&one) }, true));
+        let state = &inner.session.as_ref().unwrap().state;
+        assert_eq!((state.config.agenda_days, state.active_project.as_deref()), (7, Some("+x")));
+
+        // Fehlerhafte config.toml oder unbekanntes Verzeichnis: alte Datei bleibt offen
+        let i = inner.apply(file(Config::default(), false));
+        assert_eq!((current(&inner), i.warnings.len()), (one.clone(), 1));
+        let i = inner.apply(file(with_file(&root.join("fehlt").join("todo.txt")), true));
+        assert_eq!((current(&inner), i.warnings.len()), (one, 1));
+
+        inner.apply(file(with_file(&two), true));
+        assert_eq!(current(&inner), two);
+        assert_eq!(inner.session.as_ref().unwrap().state.active_project, None);
+    }
+
+    #[test]
+    fn nearest_dir_skips_missing_levels() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a").join("b").join("config.toml");
+        assert_eq!(nearest_dir(&path).as_deref(), Some(dir.path()));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        assert_eq!(nearest_dir(&path).as_deref(), path.parent());
+    }
 }

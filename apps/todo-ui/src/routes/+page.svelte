@@ -17,7 +17,7 @@
 
   type View = "agenda" | "list" | "projects" | "calendar" | "settings";
   type Area = "cmd" | "content" | "filter";
-  type Status = { kind: "ok" | "err" | "info" | "filter"; text: string; extra?: string } | null;
+  type Status = { kind: "ok" | "err" | "info" | "filter"; text: string; extra?: string; /** nach Änderungen an Aufgaben: lässt sie sich mit Strg Z zurücknehmen? */ undo?: boolean } | null;
 
   let info = $state<Info | null>(null);
   let today = $state<ISODate>(new Date().toISOString().slice(0, 10));
@@ -67,14 +67,49 @@
 
   // ---------- Laden ----------
 
-  function applyInfo(i: Info) {
+  const light = matchMedia("(prefers-color-scheme: light)");
+  function applyTheme() {
+    if (!info) return;
+    const t = info.app.theme;
+    document.documentElement.dataset.theme = t === "System" ? (light.matches ? "hell" : "dunkel") : t.toLowerCase();
+  }
+
+  /** Neue Konfiguration übernehmen. true, wenn dabei die todo.txt gewechselt hat. */
+  function applyInfo(i: Info): boolean {
+    const switched = !!info?.file && i.file !== info.file;
     info = i;
     today = i.today;
     activeProject = i.active_project;
-    const t = i.app.theme === "System" ? (matchMedia("(prefers-color-scheme: light)").matches ? "hell" : "dunkel") : i.app.theme.toLowerCase();
-    document.documentElement.dataset.theme = t;
+    applyTheme();
     document.documentElement.style.setProperty("--font-size", `${i.app.font_size}px`);
     if (i.file) getCurrentWindow().setTitle(`todo — ${i.file.replace(/^\/Users\/[^/]+/, "~")}`).catch(() => {});
+    if (switched) {
+      // Nummern beziehen sich auf die alte Datei: nichts Angefangenes auf die neue anwenden
+      if (edit) cmd = "";
+      edit = confirm = picker = null;
+      marked = flash = pendingPri = null;
+      sel = 0;
+    }
+    return switched;
+  }
+
+  async function configChanged() {
+    const first = !info;
+    const before = info?.warnings.join("\n") ?? "";
+    let switched = false;
+    try {
+      switched = applyInfo(await api.reloadConfig());
+    } catch (e) {
+      status = { kind: "err", text: `Fehler: ${e}` };
+      return;
+    }
+    if (!info || info.needs_setup) return;
+    if (first) return start();
+    await refresh();
+    const warnings = info.warnings;
+    if (warnings.length && warnings.join("\n") !== before) status = { kind: "err", text: `Warnung in config.toml: ${warnings.at(-1)}` };
+    else if (switched) status = { kind: "info", text: `Neue Datei geladen: ${info.file}`, extra: "Undo und /use zurückgesetzt" };
+    else if (!warnings.length && status?.text.startsWith("Warnung in config.toml")) status = null;
   }
 
   function listFilter() {
@@ -123,11 +158,16 @@
       if (info && !info.needs_setup) await start();
     })();
     const un1 = listen("todo-changed", () => refresh());
-    const un2 = listen("config-changed", async () => {
-      applyInfo(await api.reloadConfig());
-      refresh();
+    // Kurz warten: Editoren schreiben in mehreren Schritten (leeren, schreiben, umbenennen)
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const un2 = listen("config-changed", () => {
+      clearTimeout(timer);
+      timer = setTimeout(configChanged, 250);
     });
+    light.addEventListener("change", applyTheme);
     return () => {
+      clearTimeout(timer);
+      light.removeEventListener("change", applyTheme);
       un1.then((f) => f());
       un2.then((f) => f());
     };
@@ -234,7 +274,7 @@
         const text = changeText(out.data);
         const rel = relativeDue(source);
         const extra = (out.data.type === "Added" || out.data.type === "Edited") && rel ? `aus due:${rel}` : "";
-        status = { kind: "ok", text, extra };
+        status = { kind: "ok", text, extra, undo: true };
         flash = changedNum(out.data);
         setTimeout(() => (flash = null), 1800);
         await refresh();
@@ -271,7 +311,7 @@
         filter = "";
         tab = "open";
         const text = `Archiviert: ${out.data.tasks} nach done.txt, ${out.data.blanks} Leerzeilen entfernt – Nummern haben sich geändert`;
-        status = { kind: "ok", text };
+        status = { kind: "ok", text, undo: false };
         await refresh();
         return text;
       }
@@ -844,7 +884,7 @@
       <span class="mono-if">{status.text}</span>
       <span class="grow"></span>
       {#if status.extra}<span class="muted small">{status.extra}</span>{/if}
-      {#if status.kind === "ok"}<span class="small muted"><span class="kbd">Strg Z</span> rückgängig · <span class="kbd">Strg L</span> Verlauf</span>{/if}
+      {#if status.undo !== undefined}<span class="small muted">{#if status.undo}<span class="kbd">Strg Z</span> rückgängig · {/if}<span class="kbd">Strg L</span> Verlauf</span>{/if}
     </div>
   {/if}
 
