@@ -661,6 +661,16 @@ Jede Funktion der App ist ohne Maus erreichbar. Die Maus ist eine Ergänzung, ni
 | Filterfeld (Ansicht Liste) | `f` | `Enter` oder `Esc` → Liste |
 | Dialog, Datumswähler | öffnen sich selbst | `Esc` → vorheriger Bereich |
 
+**Maus:** Ein Klick bewirkt dasselbe wie die entsprechende Taste und setzt Auswahl und Fokus mit, damit eine Taste danach immer das angeklickte Element trifft.
+
+| Element | Klick | Doppelklick |
+|---|---|---|
+| Aufgabe (Agenda, Liste, Kalender) | wählt sie aus wie `j` / `k` | bearbeitet sie wie `e` |
+| Projektkarte, Projekt oder Kontext | öffnet die Liste mit den offenen Aufgaben, wie `Enter` auf der Karte | – |
+| Tag im Kalender | wählt ihn aus wie die Pfeiltasten | öffnet ihn als Liste wie `Enter` |
+| Navigation, Reiter der Liste | wie `Strg 1` … `Strg 4`, `Strg ,` bzw. `Tab` | – |
+| Zeile in den Einstellungen | wählt sie aus; auf einem festen Wert wird er gesetzt, auf Text oder Zahl öffnet sich das Eingabefeld | – |
+
 **Kürzel überall:**
 
 | Taste | Wirkung |

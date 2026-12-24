@@ -89,7 +89,7 @@
                 class:on={current?.name === e.name}
                 class:focus={current?.name === e.name && area === "list"}
                 tabindex="-1"
-                onclick={() => (sel = ordered.indexOf(e))}
+                onclick={() => { sel = ordered.indexOf(e); area = "list"; exSel = 0; }}
               >
                 <span class="mono">/{e.name}</span><span class="mono muted">{e.aliases.map((a) => "/" + a).join(" ")}</span><span class="mono muted">{e.usage}</span><span class="muted ell">{e.summary}</span>
               </button>

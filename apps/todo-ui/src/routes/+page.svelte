@@ -62,6 +62,7 @@
   let bar = $state<ReturnType<typeof CommandBar>>();
   let content = $state<HTMLDivElement>();
   let filterInput = $state<HTMLInputElement>();
+  let settingsView = $state<ReturnType<typeof Settings>>();
 
   const modal = $derived(!!confirm || helpFor !== null || historyOpen || !!picker || !!info?.needs_setup);
 
@@ -492,17 +493,12 @@
     const k = e.key;
     if (mod && /^[1-4]$/.test(k)) {
       e.preventDefault();
-      view = (["agenda", "list", "projects", "calendar"] as View[])[Number(k) - 1];
-      sel = 0;
-      status = null;
-      await refresh();
-      if (area !== "cmd") await focusContent();
+      await showView((["agenda", "list", "projects", "calendar"] as View[])[Number(k) - 1]);
       return;
     }
     if (mod && k === ",") {
       e.preventDefault();
-      view = "settings";
-      area = "content";
+      await openSettings();
       return;
     }
     if (mod && k.toLowerCase() === "l") {
@@ -575,9 +571,7 @@
       case "Tab": {
         if (view !== "list") return;
         const tabs = ["open", "soon", "done"] as const;
-        tab = tabs[(tabs.indexOf(tab) + (e.shiftKey ? 2 : 1)) % 3];
-        sel = 0;
-        await refresh();
+        await openTab(tabs[(tabs.indexOf(tab) + (e.shiftKey ? 2 : 1)) % 3]);
         break;
       }
       case "n":
@@ -611,13 +605,8 @@
     else if (k === "ArrowLeft" || k === "h") projSel = Math.max(0, projSel - 1);
     else if (k === "ArrowDown" || k === "j") projSel = Math.min(cards.length - 1, projSel + cols);
     else if (k === "ArrowUp" || k === "k") projSel = Math.max(0, projSel - cols);
-    else if (k === "Enter" && c) {
-      view = "list";
-      tab = "open";
-      filter = c.name;
-      sel = 0;
-      await refresh();
-    } else if (k === "a" && c) await exec(`/use ${c.name}`);
+    else if (k === "Enter" && c) await openInList(c.name);
+    else if (k === "a" && c) await exec(`/use ${c.name}`);
     else if (k === "n" && c) {
       e.preventDefault();
       cmd = ` ${c.name}`;
@@ -638,9 +627,7 @@
     };
     if (moves[e.key]) {
       e.preventDefault();
-      calSel = moves[e.key]();
-      sel = 0;
-      loadCalendar();
+      selectDay(moves[e.key]());
       return true;
     }
     if (e.key === "n") {
@@ -657,10 +644,7 @@
     }
     if (e.key === "Enter") {
       e.preventDefault();
-      view = "list";
-      tab = "open";
-      filter = `due=${calSel}`;
-      refresh().then(focusContent);
+      openInList(`due=${calSel}`);
       return true;
     }
     return false; // j/k/x/e/… wirken auf die Aufgaben des Tages
@@ -696,10 +680,67 @@
     ["calendar", "Kalender", "4"],
   ];
 
+  // ---------- Aktionen für Maus und Tasten (SPEC 12.2) ----------
+  // Klick und Taste rufen dieselbe Funktion auf, damit sie sich nicht auseinanderentwickeln.
+
   async function showView(v: View) {
     view = v;
     sel = 0;
+    status = null;
+    pendingPri = null;
     await refresh();
+    if (area !== "cmd") await focusContent();
+  }
+
+  async function openSettings() {
+    view = "settings";
+    area = "content";
+    pendingPri = null;
+    await tick();
+    settingsView?.focus();
+  }
+
+  /** Liste mit offenen Aufgaben zu einem Projekt, Kontext oder Tag. */
+  async function openInList(f: string) {
+    view = "list";
+    tab = "open";
+    filter = f;
+    sel = 0;
+    status = null;
+    pendingPri = null;
+    await refresh();
+    await focusContent();
+  }
+
+  async function openTab(t: typeof tab) {
+    tab = t;
+    sel = 0;
+    await refresh();
+    await focusContent();
+  }
+
+  function selectDay(d: ISODate) {
+    calSel = d;
+    sel = 0;
+    loadCalendar();
+    focusContent();
+  }
+
+  function selectRow(i: number) {
+    if (pendingPri !== null) {
+      // „p“ galt der vorher markierten Aufgabe
+      pendingPri = null;
+      status = null;
+    }
+    sel = i;
+    marked = rows[i]?.num ?? marked;
+    focusContent();
+  }
+
+  async function editRow(num: number | null) {
+    if (num === null) status = { kind: "info", text: "Aufgaben aus done.txt lassen sich nicht bearbeiten" };
+    else if (edit?.num === num) await focusCmd(); // läuft schon: Entwurf behalten
+    else await exec(`/edit ${num}`);
   }
 </script>
 
@@ -707,7 +748,9 @@
 
 <div class="app">
   <div class="main">
-    <nav aria-label="Ansichten">
+    <!-- Klick wirkt wie die Taste daneben: Er nimmt der Befehlszeile den Fokus nicht -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <nav aria-label="Ansichten" onmousedown={(e) => e.preventDefault()}>
       <div class="brand">todo</div>
       {#each views as [v, name, n] (v)}
         <button class="nav" class:on={view === v} tabindex="-1" onclick={() => showView(v)}><span>{name}</span><span class="kbd">Strg {n}</span></button>
@@ -715,19 +758,21 @@
       <div class="sec navsec">Projekte</div>
       {#each projects.slice(0, 8) as [p, c] (p)}
         <button class="nav" class:hl={filter.toLowerCase().split(/\s+/).includes(p.toLowerCase()) || activeProject?.toLowerCase() === p.toLowerCase()} tabindex="-1"
-          onclick={() => { view = "list"; filter = p; refresh(); }}><span class="pj">{p}</span><span class="muted">{c}</span></button>
+          onclick={() => openInList(p)}><span class="pj">{p}</span><span class="muted">{c}</span></button>
       {/each}
       <div class="sec navsec">Kontexte</div>
       {#each contexts.slice(0, 6) as [p, c] (p)}
-        <button class="nav" tabindex="-1" onclick={() => { view = "list"; filter = p; refresh(); }}><span class="cx">{p}</span><span class="muted">{c}</span></button>
+        <button class="nav" tabindex="-1" onclick={() => openInList(p)}><span class="cx">{p}</span><span class="muted">{c}</span></button>
       {/each}
       <div class="grow"></div>
-      <button class="nav" class:on={view === "settings"} tabindex="-1" onclick={() => (view = "settings")}><span>Einstellungen</span><span class="kbd">Strg ,</span></button>
+      <button class="nav" class:on={view === "settings"} tabindex="-1" onclick={openSettings}><span>Einstellungen</span><span class="kbd">Strg ,</span></button>
     </nav>
 
     {#if view === "settings" && info}
       <Settings
+        bind:this={settingsView}
         {info}
+        onfocus={() => (area = "content")}
         onchanged={(i) => { applyInfo(i); refresh(); }}
         onclose={() => { view = "agenda"; focusContent(); }}
         onstatus={(kind, text, extra) => (status = { kind, text, extra })}
@@ -745,7 +790,7 @@
                 <section>
                   <h2 class="sec red">Überfällig</h2>
                   {#each agenda.overdue as e, i (e.num)}
-                    <TaskRow entry={e} {today} selected={sel === i} focused={sel === i && area === "content"} flash={flash === e.num} marked={edit?.num === e.num ? "edit" : ""} />
+                    <TaskRow entry={e} {today} onselect={() => selectRow(i)} onedit={() => editRow(e.num)} selected={sel === i} focused={sel === i && area === "content"} flash={flash === e.num} marked={edit?.num === e.num ? "edit" : ""} />
                   {/each}
                 </section>
               {/if}
@@ -754,7 +799,7 @@
                 <section>
                   <h2 class="sec">{di === 0 ? "Heute · " : di === 1 ? "Morgen · " : di === 2 ? "Übermorgen · " : ""}{label(day)}</h2>
                   {#each entries as e, i (e.num)}
-                    <TaskRow entry={e} {today} selected={sel === offset + i} focused={sel === offset + i && area === "content"} flash={flash === e.num} marked={edit?.num === e.num ? "edit" : ""} />
+                    <TaskRow entry={e} {today} onselect={() => selectRow(offset + i)} onedit={() => editRow(e.num)} selected={sel === offset + i} focused={sel === offset + i && area === "content"} flash={flash === e.num} marked={edit?.num === e.num ? "edit" : ""} />
                   {:else}
                     <div class="muted none">Nichts fällig</div>
                   {/each}
@@ -777,7 +822,7 @@
               <h1>Liste</h1>
               <div role="tablist" aria-label="Status" class="tabs">
                 {#each [["open", "Offen"], ["soon", "Bald fällig"], ["done", "Erledigt"]] as [t, name] (t)}
-                  <button role="tab" aria-selected={tab === t} class:on={tab === t} tabindex="-1" onclick={() => { tab = t as typeof tab; refresh(); }}>{name}</button>
+                  <button role="tab" aria-selected={tab === t} class:on={tab === t} tabindex="-1" onclick={() => openTab(t as typeof tab)}>{name}</button>
                 {/each}
               </div>
               <span class="grow"></span>
@@ -807,7 +852,7 @@
             <div class="rows">
               <div class="colhead muted"><span>NR</span><span>PRI</span><span>AUFGABE</span><span>ERSTELLT</span><span>FÄLLIG</span></div>
               {#each listing?.entries ?? [] as e, i (e.num ?? `d${i}`)}
-                <TaskRow entry={e} {today} selected={sel === i} focused={sel === i && area === "content"} flash={flash === e.num} marked={edit?.num === e.num ? "edit" : confirm?.preview.some(([n]) => n === e.num) ? "del" : ""} created />
+                <TaskRow entry={e} {today} onselect={() => selectRow(i)} onedit={() => editRow(e.num)} selected={sel === i} focused={sel === i && area === "content"} flash={flash === e.num} marked={edit?.num === e.num ? "edit" : confirm?.preview.some(([n]) => n === e.num) ? "del" : ""} created />
               {:else}
                 <div class="muted none">Keine Aufgaben für diesen Filter · <span class="kbd">Esc</span> Filter leeren</div>
               {/each}
@@ -820,7 +865,7 @@
             <div class="cards">
               {#each cards as c, i (c.name)}
                 <button class="card" class:focused={projSel === i && area === "content"} class:active={activeProject?.toLowerCase() === c.name.toLowerCase()} tabindex="-1"
-                  onclick={() => { projSel = i; }}>
+                  onclick={() => { projSel = i; openInList(c.name); }}>
                   <div class="crow"><span class="pj big">{c.name}</span><span class="muted small">{c.done} von {c.done + c.open.length} erledigt</span></div>
                   <div class="bar"><div style="width: {Math.round((100 * c.done) / (c.done + c.open.length))}%"></div></div>
                   <div class="crow small"><span>{c.open.length} offen</span>
@@ -830,7 +875,7 @@
               {/each}
             </div>
             <h2 class="sec">Kontexte</h2>
-            <div class="chips">{#each contexts as [c, n] (c)}<span class="cx chip">{c} · {n}</span>{/each}</div>
+            <div class="chips">{#each contexts as [c, n] (c)}<button class="cx chip" tabindex="-1" onclick={() => openInList(c)}>{c} · {n}</button>{/each}</div>
             <div class="muted small">„Erledigt“ zählt auch done.txt mit, nur lesend – wie <span class="mono">/ls status:all</span>.</div>
           </div>
         {:else if view === "calendar"}
@@ -843,7 +888,7 @@
                 {#each ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as wd (wd)}<div class="wd">{wd}</div>{/each}
                 {#each monthGrid(y, m) as d (d)}
                   <button class="day" class:out={Number(d.slice(5, 7)) !== m} class:today={d === today} class:sel={d === calSel} class:focused={d === calSel && area === "content"} tabindex="-1"
-                    onclick={() => { calSel = d; loadCalendar(); }}>
+                    onclick={(e) => (e.detail === 2 ? openInList(`due=${calSel}`) : selectDay(d))}>
                     <span>{Number(d.slice(8))}</span>
                     {#if monthCounts.get(d)}<span class="cnt" class:late={d < today}>{monthCounts.get(d)}</span>{/if}
                   </button>
@@ -853,7 +898,7 @@
             <aside class="panel">
               <div><h2 class="dtitle">{longLabel(calSel)}</h2><span class="muted small">{calSel === today ? "heute" : diffDays(calSel, today) > 0 ? `in ${diffDays(calSel, today)} Tagen` : `vor ${-diffDays(calSel, today)} Tagen`} · {dayTasks.length} Aufgaben fällig</span></div>
               {#each dayTasks as e, i (e.num)}
-                <TaskRow entry={e} {today} selected={sel === i} flash={flash === e.num} compact />
+                <TaskRow entry={e} {today} onselect={() => selectRow(i)} onedit={() => editRow(e.num)} selected={sel === i} flash={flash === e.num} compact />
               {:else}
                 <div class="muted none">Nichts fällig</div>
               {/each}
@@ -1197,6 +1242,9 @@
   }
   .chip {
     padding: 6px 10px;
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
   }
   .calendar {
     display: flex;

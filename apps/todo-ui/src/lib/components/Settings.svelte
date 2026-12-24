@@ -4,11 +4,12 @@
   import { openPath } from "@tauri-apps/plugin-opener";
   import { api, type Info, type SettingRow } from "../api";
 
-  let { info, onchanged, onclose, onstatus }: {
+  let { info, onchanged, onclose, onstatus, onfocus }: {
     info: Info;
     onchanged: (info: Info) => void;
     onclose: () => void;
     onstatus: (kind: "ok" | "err", text: string, extra?: string) => void;
+    onfocus: () => void;
   } = $props();
 
   type Kind = { label: string; group: string; choices?: [unknown, string][]; text?: "path" | "int" | "sort"; note?: string };
@@ -39,7 +40,10 @@
   async function load() {
     rows = await api.settings();
   }
-  onMount(() => box.focus());
+  export function focus() {
+    box.focus();
+  }
+  onMount(focus);
   // Auch nach Änderungen im Editor: `info` wird bei jeder neuen Konfiguration ersetzt
   $effect(() => {
     void info;
@@ -85,6 +89,14 @@
     editing = r.key;
     draft = r.key === "default_sort" ? (r.value as string[]).join(" ") : String(r.value ?? "");
     queueMicrotask(() => input?.focus());
+  }
+
+  /** Klick auf eine Zeile wählt sie aus wie j/k; ein anderes offenes Feld wird wie mit Esc verworfen. */
+  function selectRow(i: number) {
+    if (editing === rows[i].key) return;
+    sel = i;
+    editing = null;
+    box.focus();
   }
 
   async function commit() {
@@ -135,7 +147,7 @@
   );
 </script>
 
-<div class="settings" tabindex="-1" bind:this={box} onkeydown={key} role="listbox" aria-label="Einstellungen">
+<div class="settings" tabindex="-1" bind:this={box} onkeydown={key} onfocusin={onfocus} role="listbox" aria-label="Einstellungen">
   <div class="head">
     <div>
       <h1>Einstellungen</h1>
@@ -147,7 +159,9 @@
     <section>
       <h2 class="sec">{g}</h2>
       {#each items as [r, i] (r.key)}
-        <div class="row" class:focused={i === sel} role="option" aria-selected={i === sel}>
+        <!-- Tasten behandelt der Container -->
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div class="row" class:focused={i === sel} role="option" tabindex="-1" aria-selected={i === sel} onclick={() => selectRow(i)}>
           <div class="lab"><span class:strong={i === sel}>{meta[r.key]?.label ?? r.key}</span><span class="mono key">{r.key.replace("app.", "[app] ")}</span></div>
           <div>
             {#if editing === r.key}
@@ -160,7 +174,7 @@
                 {/each}
               </div>
             {:else}
-              <span class:mono={r.key === "file" || meta[r.key]?.text === "int"}>{show(r)}</span>
+              <button class="val" class:mono={r.key === "file" || meta[r.key]?.text === "int"} tabindex="-1" onclick={(e) => { e.stopPropagation(); sel = i; startEdit(); }}>{show(r)}</button>
             {/if}
           </div>
           <span class="src">{r.key === "color" ? "nur CLI" : r.source}</span>
@@ -174,6 +188,17 @@
 </div>
 
 <style>
+  .row {
+    cursor: default;
+  }
+  .val {
+    all: unset;
+    cursor: text;
+    overflow-wrap: anywhere;
+  }
+  .val.mono {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+  }
   .settings {
     display: flex;
     flex-direction: column;

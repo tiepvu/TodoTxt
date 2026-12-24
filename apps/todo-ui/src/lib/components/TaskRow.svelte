@@ -1,5 +1,6 @@
 <script lang="ts">
   // Eine Aufgabe als Zeile: Nr, Priorität, Text mit Tokens, Fälligkeit (SPEC 12.3).
+  import { tick } from "svelte";
   import type { Entry, ISODate } from "../api";
   import { dueText, numeric } from "../dates";
 
@@ -12,6 +13,8 @@
     marked = "",
     compact = false,
     created = false,
+    onselect,
+    onedit,
   }: {
     entry: Entry;
     today: ISODate;
@@ -23,6 +26,10 @@
     compact?: boolean;
     /** mit Spalte für das Erstelldatum (Ansicht Liste) */
     created?: boolean;
+    /** Klick */
+    onselect: () => void;
+    /** Doppelklick */
+    onedit: () => void;
   } = $props();
 
   const t = $derived(entry.task);
@@ -32,9 +39,22 @@
   const overdue = $derived(!t.done && t.due !== null && t.due < today);
 
   let row: HTMLDivElement;
+  // Beim Klick nicht scrollen: Die Zeile ist schon sichtbar, und der zweite Klick
+  // eines Doppelklicks träfe sonst eine andere
+  let clicked = false;
+  function click() {
+    clicked = true;
+    onselect();
+    tick().then(() => (clicked = false));
+  }
+  function dblclick() {
+    getSelection()?.removeAllRanges(); // vom Doppelklick markiertes Wort
+    onedit();
+  }
+
   // Markierte und gerade geänderte Zeilen in den sichtbaren Bereich bringen (SPEC 12.5)
   $effect(() => {
-    if (selected || flash) row.scrollIntoView({ block: "nearest" });
+    if ((selected || flash) && !clicked) row.scrollIntoView({ block: "nearest" });
   });
 
   function isTag(w: string) {
@@ -45,6 +65,8 @@
   }
 </script>
 
+<!-- Tasten behandelt die Seite zentral -->
+<!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
   bind:this={row}
   class="row"
@@ -58,6 +80,9 @@
   class:del={marked === "del"}
   aria-selected={selected}
   role="option"
+  tabindex="-1"
+  onclick={click}
+  ondblclick={dblclick}
 >
   <span class="mono num">{entry.num ?? ""}</span>
   <span class="mono prio {prioClass(t.priority)}">{t.done ? "x" : t.priority ? `(${t.priority})` : ""}</span>
@@ -82,6 +107,8 @@
     min-height: 2.4em;
     padding: 4px 12px;
     scroll-margin: 3em 0;
+    cursor: default;
+    outline: none;
     border-radius: 6px;
   }
   .row.compact {
