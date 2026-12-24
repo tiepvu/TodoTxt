@@ -5,7 +5,7 @@ Tauri 2 + Svelte. Die Logik liegt in `crates/todo-core`; Bedienung und Konzept s
 ```bash
 npm install
 npm run tauri dev      # Entwicklung
-npm run tauri build    # App bauen (macOS .dmg/.app, Windows .msi/.exe)
+npm run bundle         # Paket aus App und CLI bauen (macOS .dmg/.app, Windows .exe)
 ```
 
 Zum Ausprobieren mit eigener Testdatei, ohne die echte todo.txt und Konfiguration:

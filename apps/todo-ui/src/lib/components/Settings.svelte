@@ -22,6 +22,8 @@
     color: { label: "Farben im Terminal", group: "Allgemein – CLI und App", choices: [[true, "Ja"], [false, "Nein"]] },
     "app.theme": { label: "Design", group: "App", choices: [["System", "System"], ["Hell", "Hell"], ["Dunkel", "Dunkel"]] },
     "app.font_size": { label: "Schriftgröße", group: "App", text: "int", note: "11–22" },
+    // Kein Eintrag in config.toml, sondern eine Verknüpfung (nur macOS)
+    cli: { label: "Befehl todo im Terminal", group: "App", choices: [[true, "Ja"], [false, "Nein"]] },
   };
   // Werte in der Datei sind klein geschrieben, die Anzeige nutzt die Rust-Namen
   const toFile: Record<string, Record<string, string>> = {
@@ -58,6 +60,7 @@
   }
 
   async function save(key: string, value: unknown | null, shown: string) {
+    if (key === "cli") return setCli(value === true);
     try {
       const v = value !== null && toFile[key] ? toFile[key][value as string] : value;
       const next = await api.setSetting(key, v);
@@ -67,6 +70,21 @@
     } catch (e) {
       onstatus("err", `Fehler: ${e}`);
     }
+  }
+
+  let linking = false;
+  async function setCli(on: boolean) {
+    if (linking) return; // der Kennwort-Dialog von macOS ist noch offen
+    linking = true;
+    try {
+      const other = await api.setCli(on);
+      onstatus("ok", on ? "Eingerichtet: todo startet jetzt im Terminal" : "Entfernt: Befehl todo im Terminal",
+        other ? `auch installiert: ${other} – im Terminal kann diese Version Vorrang haben` : "");
+    } catch (e) {
+      onstatus("err", `Fehler: ${e}`);
+    }
+    linking = false;
+    await load();
   }
 
   function cycle(dir: number) {
@@ -162,7 +180,7 @@
         <!-- Tasten behandelt der Container -->
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div class="row" class:focused={i === sel} role="option" tabindex="-1" aria-selected={i === sel} onclick={() => selectRow(i)}>
-          <div class="lab"><span class:strong={i === sel}>{meta[r.key]?.label ?? r.key}</span><span class="mono key">{r.key.replace("app.", "[app] ")}</span></div>
+          <div class="lab"><span class:strong={i === sel}>{meta[r.key]?.label ?? r.key}</span><span class="mono key">{r.key === "cli" ? "/usr/local/bin/todo" : r.key.replace("app.", "[app] ")}</span></div>
           <div>
             {#if editing === r.key}
               <input class="mono" bind:this={input} bind:value={draft} aria-label={meta[r.key]?.label} />

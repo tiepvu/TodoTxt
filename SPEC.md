@@ -632,7 +632,8 @@ Fehler bleiben `Err` mit der Meldung aus dem Kern; beide Oberflächen zeigen den
 - Linux: zusätzlich `x86_64-unknown-linux-musl` für ein statisches Binary
 - Releases für: macOS arm64/x86_64, Windows x86_64 – automatisch per GitHub Actions (`.github/workflows/release.yml`) beim Push eines Tags `vX.Y.Z`, der zur Version in `Cargo.toml` passen muss; vorher laufen Clippy und Tests auf macOS und Windows
 - Linux-Releases vorerst nicht; selbst bauen mit `cargo build --release`
-- Ab Version 4 baut derselbe Workflow zusätzlich die Desktop-App für macOS und Windows (z. B. mit `tauri-action`)
+- Ab Version 4 enthält ein Release je Plattform **ein Paket** mit Desktop-App und CLI in derselben Version (macOS `.dmg`, Windows `.exe`-Installer); einzeln wird die CLI nicht ausgeliefert. Gebaut wird mit `npm run bundle` in `apps/todo-ui`
+- Befehl `todo` im Terminal: Unter Windows trägt der Installer seinen Ordner in den `PATH` des Benutzers ein und entfernt ihn beim Deinstallieren. Unter macOS liegt die CLI in `todo.app` und wird in den Einstellungen der App eingerichtet (12.8)
 
 ## 12. Desktop-App (Version 4)
 
@@ -774,6 +775,13 @@ Wird die App aus Dock, Finder oder Startmenü gestartet, sieht sie keine Umgebun
 - Ist `config.toml` nach dem Bearbeiten fehlerhaft oder lässt sich die neue Datei nicht öffnen, arbeitet die App mit den bisherigen Einstellungen bzw. der bisherigen Datei weiter und zeigt eine Warnung
 - Darstellung (`theme`, `font_size`) wirkt sofort; `theme = "system"` folgt dem System auch im laufenden Betrieb. `start_view` wirkt beim nächsten Start; `agenda_days` und `default_sort` beim nächsten Anzeigen der Ansicht
 
+**Befehl `todo` im Terminal (nur macOS):** Eine Zeile in der Gruppe „App“ legt die Verknüpfung `/usr/local/bin/todo` auf die CLI in `todo.app` an oder entfernt sie; sie steht nicht in `config.toml`.
+
+- Gehört der Ordner dem System, fragt macOS nach dem Kennwort; Abbrechen ändert nichts
+- Liegt dort schon etwas, das nicht zur App gehört, bleibt es unberührt und die App meldet einen Fehler. Eine Verknüpfung auf eine verschobene `todo.app` wird ersetzt
+- Startet die App vom Installationsabbild oder aus einer vorübergehenden Kopie, muss sie zuerst in den Ordner „Programme“
+- Ist die CLI zusätzlich einzeln installiert (z. B. in `~/.local/bin`), weist die App darauf hin, dass jene Version Vorrang haben kann
+
 **Datei wechseln:** Ändert sich `file`, lädt die App die neue Datei. Der Undo-Stapel wird geleert, weil sich seine Schritte auf die alte Datei beziehen (wie nach `/archive`), und ein aktives Projekt (`/use`) wird aufgehoben. Eine angefangene Bearbeitung oder Rückfrage wird abgebrochen, weil sich ihre Nummer auf die alte Datei bezieht.
 
 **Erster Start:** Greift keine der Regeln 1–3, zeigt die App statt der Agenda einen Einrichtungsdialog:
@@ -805,6 +813,7 @@ Wird die App aus Dock, Finder oder Startmenü gestartet, sieht sie keine Umgebun
 
 ### Entschieden in 0.3
 
+- **Ein Paket für App und CLI:** beide arbeiten auf denselben Dateien und sollen dieselbe Version haben; die CLI wird nicht mehr einzeln ausgeliefert
 - **CLI bleibt schlank:** kein Kalender und keine Vollbild-Oberfläche im Terminal; `/agenda` und relative Fälligkeit kommen aber auch in die REPL, weil sie im gemeinsamen Kern liegen
 - **Desktop-App statt TUI:** Übersichten gehören in eine eigene App mit Tauri; ein TUI-Entwurf wurde verworfen
 - **Erfassen per Befehl:** auch in der App über die Befehlszeile; Tastenkürzel sind nur Abkürzungen für Befehle

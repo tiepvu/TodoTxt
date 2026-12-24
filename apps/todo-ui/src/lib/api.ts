@@ -138,6 +138,8 @@ export const api = {
   sessionInfo: () => invoke<{ today: ISODate; active_project: string | null; file: string }>("session_info"),
   settings: () => invoke<SettingRow[]>("settings"),
   setSetting: (key: string, value: unknown | null) => invoke<Info>("set_setting", { key, value }),
+  /** Liefert den Pfad einer zweiten, einzeln installierten CLI */
+  setCli: (on: boolean) => invoke<string | null>("set_cli", { on }),
   reloadConfig: () => invoke<Info>("reload_config"),
   configFile: () => invoke<string>("config_file"),
 };

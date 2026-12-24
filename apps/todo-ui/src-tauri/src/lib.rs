@@ -4,6 +4,9 @@
 //! Frontend (SPEC 11). Die App beobachtet todo.txt und config.toml und meldet
 //! Änderungen per Event `todo-changed` bzw. `config-changed`.
 
+#[cfg(target_os = "macos")]
+mod cli_link;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -430,7 +433,8 @@ fn settings(state: TauriState<AppState>) -> Res<Vec<SettingRow>> {
     let file = env_file.clone().or_else(|| cfg.file.as_ref().map(|p| p.display().to_string())).or_else(|| {
         dirs::home_dir().map(|h| h.join("todo.txt").display().to_string())
     });
-    Ok(vec![
+    #[allow(unused_mut)]
+    let mut rows = vec![
         row("file", serde_json::json!(file)),
         row("start_view", serde_json::to_value(cfg.start_view).map_err(err)?),
         row("agenda_days", serde_json::json!(cfg.agenda_days)),
@@ -439,7 +443,40 @@ fn settings(state: TauriState<AppState>) -> Res<Vec<SettingRow>> {
         row("color", serde_json::json!(cfg.color)),
         row("app.theme", serde_json::to_value(app.theme).map_err(err)?),
         row("app.font_size", serde_json::json!(app.font_size)),
-    ])
+    ];
+    #[cfg(target_os = "macos")]
+    if let Some(cli) = cli_link::bundled_cli() {
+        let link = cli_link::status(Path::new(cli_link::LINK), &cli);
+        rows.push(SettingRow {
+            key: "cli",
+            value: serde_json::json!(link == cli_link::Link::Ours),
+            source: match link {
+                cli_link::Link::Ours => "eingerichtet",
+                cli_link::Link::Missing => "nicht eingerichtet",
+                cli_link::Link::Moved => "zeigt auf alten Ort",
+                cli_link::Link::Foreign => "anderes Programm",
+            },
+        });
+    }
+    Ok(rows)
+}
+
+/// Befehl `todo` im Terminal einrichten oder entfernen (nur macOS). Liefert einen Hinweis,
+/// falls eine zweite CLI installiert ist. Eigener Thread, weil macOS nach dem Kennwort fragen kann.
+#[tauri::command(async)]
+fn set_cli(on: bool) -> Res<Option<String>> {
+    #[cfg(target_os = "macos")]
+    {
+        let cli = cli_link::bundled_cli().ok_or("Die App läuft nicht aus einem Paket mit CLI")?;
+        cli_link::set(Path::new(cli_link::LINK), &cli, on)?;
+        let other = dirs::home_dir().and_then(|h| cli_link::other_install(&h));
+        Ok(other.filter(|_| on).map(|p| p.display().to_string()))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = on;
+        Err("Nur unter macOS nötig".into())
+    }
 }
 
 fn to_config_value(v: serde_json::Value) -> Res<ConfigValue> {
@@ -520,6 +557,7 @@ pub fn run_app() {
             session_info,
             settings,
             set_setting,
+            set_cli,
             reload_config,
             config_file
         ])
