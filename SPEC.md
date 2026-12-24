@@ -428,7 +428,7 @@ Darstellung einer Zeile:
 - Nummer, rechtsbündig auf die Breite der größten angezeigten Nummer
 - Spalte für Status bzw. Priorität: `(A)`, `x` für erledigt oder leer
 - Danach die Beschreibung mit allen Tokens (`+projekt`, `@kontext`, `due:`, sonstige `key:value`) in Originalreihenfolge
-- Erstellungs- und Erledigungsdatum werden in Listen **nicht** angezeigt; sie sind in `/edit` sichtbar
+- Erstellungs- und Erledigungsdatum werden in Listen der REPL **nicht** angezeigt; sie sind in `/edit` sichtbar. Die Liste der Desktop-App zeigt das Erstelldatum als Spalte (12.3)
 - Bei gleicher Sortierposition gilt die Reihenfolge in der Datei; Einträge aus `done.txt` stehen nach denen aus `todo.txt`
 
 Beispiel `/ls login status:all` (Eintrag aus `done.txt` ohne Nummer):
@@ -692,11 +692,11 @@ Gemeinsamer Rahmen: links eine Navigation (Ansichten, Projekte und Kontexte mit 
 | Ansicht | Inhalt |
 |---|---|
 | **Agenda** (Startansicht, `start_view`) | wie `/agenda` (6.2): Überfällig, Heute, Morgen, Übermorgen; daneben die nächsten 7 Tage mit Anzahl fälliger Aufgaben |
-| **Liste** | wie `/ls`: Spalten Nr, Priorität, Aufgabe, Fälligkeit; Reiter „Offen“ (= `/ls`), „Bald fällig“ (= `due<7d`), „Erledigt“ (= `status:done`); ein Filterfeld mit der Syntax aus Abschnitt 7, das beim Tippen filtert. Reiter und Filter lassen sich kombinieren |
+| **Liste** | wie `/ls`: Spalten Nr, Priorität, Aufgabe, Erstelldatum (`TT.MM.JJJJ`, ohne Datum „–“), Fälligkeit; Reiter „Offen“ (= `/ls`), „Bald fällig“ (= `due<7d`), „Erledigt“ (= `status:done`); ein Filterfeld mit der Syntax aus Abschnitt 7, das beim Tippen filtert. Reiter und Filter lassen sich kombinieren |
 | **Projekte** | je Projekt: offene und erledigte Aufgaben (inkl. `done.txt`), Anzahl bald fälliger bzw. überfälliger Aufgaben, nächste Aufgabe. `Enter` öffnet die Liste mit diesem Projekt als Filter, `a` setzt es wie `/use` aktiv |
 | **Kalender** | Monatsraster mit Anzahl fälliger Aufgaben je Tag, heute hervorgehoben, Überfälliges rot; rechts die Aufgaben des gewählten Tages. `← →` Tag, `↑ ↓` Woche, `Bild↑ Bild↓` Monat, `h` heute, `n` neue Aufgabe mit diesem `due:`, `m` markierte Aufgabe auf diesen Tag verschieben |
 
-Lange Aufgaben werden in der Liste einzeilig mit „…“ gekürzt; `+projekt`- und `@kontext`-Tokens bleiben dabei sichtbar am Zeilenende. In der Agenda dürfen Aufgaben zwei Zeilen belegen. Den vollständigen Text zeigt `e`.
+Aufgaben werden in allen Ansichten **vollständig** angezeigt, nie gekürzt: Lange Texte brechen um, die Zeile wird so hoch wie nötig, auch lange Wörter wie URLs brechen um. `+projekt`- und `@kontext`-Tokens stehen am Ende des Textes. Die markierte Zeile bleibt beim Bewegen im sichtbaren Bereich.
 
 ### 12.4 Befehlszeile
 

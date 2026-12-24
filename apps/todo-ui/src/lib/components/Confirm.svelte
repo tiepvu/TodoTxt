@@ -63,6 +63,9 @@
     border: 1px solid var(--line);
     border-radius: 6px;
     font-size: 0.93em;
+    overflow-wrap: anywhere;
+    max-height: 50vh;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 4px;

@@ -36,6 +36,11 @@ export function label(d: ISODate): string {
   return `${WD[x.getUTCDay()]} ${String(x.getUTCDate()).padStart(2, "0")}.${String(x.getUTCMonth() + 1).padStart(2, "0")}.`;
 }
 
+/** `18.12.2026` */
+export function numeric(d: ISODate): string {
+  return `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
+}
+
 /** `Freitag, 18. Dezember` */
 export function longLabel(d: ISODate, withYear = false): string {
   const x = parse(d);

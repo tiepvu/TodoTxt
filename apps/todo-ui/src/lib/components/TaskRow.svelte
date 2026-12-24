@@ -1,7 +1,7 @@
 <script lang="ts">
   // Eine Aufgabe als Zeile: Nr, Priorität, Text mit Tokens, Fälligkeit (SPEC 12.3).
   import type { Entry, ISODate } from "../api";
-  import { dueText } from "../dates";
+  import { dueText, numeric } from "../dates";
 
   let {
     entry,
@@ -9,25 +9,33 @@
     selected = false,
     focused = false,
     flash = false,
-    wrap = false,
     marked = "",
     compact = false,
+    created = false,
   }: {
     entry: Entry;
     today: ISODate;
     selected?: boolean;
     focused?: boolean;
     flash?: boolean;
-    wrap?: boolean;
     marked?: "" | "edit" | "del";
     /** ohne Fälligkeitsspalte, z. B. im Kalender, wo der Tag schon feststeht */
     compact?: boolean;
+    /** mit Spalte für das Erstelldatum (Ansicht Liste) */
+    created?: boolean;
   } = $props();
 
   const t = $derived(entry.task);
-  // Text ohne +projekt/@kontext; die Tokens stehen fest am Ende (werden nicht gekürzt)
-  const words = $derived(t.body.split(/\s+/).filter((w) => w && !isTag(w) && !(t.due && w.startsWith("due:"))));
+  // Text ohne +projekt/@kontext; die Tokens stehen am Ende. due: steht in der eigenen Spalte,
+  // außer bei erledigten Aufgaben – dort zeigt sie das Erledigungsdatum.
+  const words = $derived(t.body.split(/\s+/).filter((w) => w && !isTag(w) && !(t.due && !t.done && w.startsWith("due:"))));
   const overdue = $derived(!t.done && t.due !== null && t.due < today);
+
+  let row: HTMLDivElement;
+  // Markierte und gerade geänderte Zeilen in den sichtbaren Bereich bringen (SPEC 12.5)
+  $effect(() => {
+    if (selected || flash) row.scrollIntoView({ block: "nearest" });
+  });
 
   function isTag(w: string) {
     return w.length > 1 && (w.startsWith("+") || w.startsWith("@"));
@@ -38,8 +46,10 @@
 </script>
 
 <div
+  bind:this={row}
   class="row"
   class:compact
+  class:with-created={created}
   class:selected
   class:focused
   class:flash
@@ -51,15 +61,12 @@
 >
   <span class="mono num">{entry.num ?? ""}</span>
   <span class="mono prio {prioClass(t.priority)}">{t.done ? "x" : t.priority ? `(${t.priority})` : ""}</span>
-  <span class="text" class:wrap>
-    <span class="words" class:wrap>
-      {#each words as w, i (i)}
-        {#if w.startsWith("due:")}<span class:overdue>{w}</span>{:else}{w}{/if}{" "}
-      {/each}
-    </span>
-    {#each t.projects as p (p)}<span class="pj">{p}</span>{/each}
-    {#each t.contexts as c (c)}<span class="cx">{c}</span>{/each}
+  <span class="text">
+    {#each words as w, i (i)}{#if w.startsWith("due:")}<span class:overdue>{w}</span>{:else}{w}{/if}{" "}{/each}
+    {#each t.projects as p (p)}<span class="pj">{p}</span>{" "}{/each}
+    {#each t.contexts as c (c)}<span class="cx">{c}</span>{" "}{/each}
   </span>
+  {#if created}<span class="created muted">{t.created ? numeric(t.created) : "–"}</span>{/if}
   {#if !compact}<span class="due" class:overdue class:muted={!t.due}>
     {#if t.done}{t.completed ? `erledigt ${t.completed.slice(8, 10)}.${t.completed.slice(5, 7)}.` : ""}{:else if t.due}{dueText(t.due, today)}{:else}–{/if}
   </span>{/if}
@@ -69,14 +76,19 @@
   .row {
     display: grid;
     grid-template-columns: 2.6em 2.4em minmax(0, 1fr) 9.5em;
-    align-items: center;
+    align-items: baseline;
+    align-content: center;
     gap: 8px;
     min-height: 2.4em;
-    padding: 0 12px;
+    padding: 4px 12px;
+    scroll-margin: 3em 0;
     border-radius: 6px;
   }
   .row.compact {
     grid-template-columns: 2.6em 2.4em minmax(0, 1fr);
+  }
+  .row.with-created {
+    grid-template-columns: 2.6em 2.4em minmax(0, 1fr) 6em 9.5em;
   }
   .row.selected {
     background: var(--sel);
@@ -103,33 +115,18 @@
     color: var(--muted);
     text-align: right;
   }
+  /* Immer vollständig: umbrechen statt kürzen, auch lange Wörter wie URLs */
   .text {
-    display: flex;
-    align-items: center;
-    gap: 6px;
     min-width: 0;
-  }
-  .text.wrap {
-    flex-wrap: wrap;
-    padding: 4px 0;
-  }
-  .words {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-  }
-  .words.wrap {
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
   }
   .text > :global(.pj),
   .text > :global(.cx) {
-    flex-shrink: 0;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
   }
+  .created,
   .due {
     font-size: 0.93em;
     white-space: nowrap;

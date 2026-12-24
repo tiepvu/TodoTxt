@@ -705,7 +705,7 @@
                 <section>
                   <h2 class="sec red">Überfällig</h2>
                   {#each agenda.overdue as e, i (e.num)}
-                    <TaskRow entry={e} {today} selected={sel === i} focused={sel === i && area === "content"} flash={flash === e.num} wrap marked={edit?.num === e.num ? "edit" : ""} />
+                    <TaskRow entry={e} {today} selected={sel === i} focused={sel === i && area === "content"} flash={flash === e.num} marked={edit?.num === e.num ? "edit" : ""} />
                   {/each}
                 </section>
               {/if}
@@ -714,7 +714,7 @@
                 <section>
                   <h2 class="sec">{di === 0 ? "Heute · " : di === 1 ? "Morgen · " : di === 2 ? "Übermorgen · " : ""}{label(day)}</h2>
                   {#each entries as e, i (e.num)}
-                    <TaskRow entry={e} {today} selected={sel === offset + i} focused={sel === offset + i && area === "content"} flash={flash === e.num} wrap marked={edit?.num === e.num ? "edit" : ""} />
+                    <TaskRow entry={e} {today} selected={sel === offset + i} focused={sel === offset + i && area === "content"} flash={flash === e.num} marked={edit?.num === e.num ? "edit" : ""} />
                   {:else}
                     <div class="muted none">Nichts fällig</div>
                   {/each}
@@ -765,9 +765,9 @@
               />
             </div>
             <div class="rows">
-              <div class="colhead muted"><span>NR</span><span>PRI</span><span>AUFGABE</span><span>FÄLLIG</span></div>
+              <div class="colhead muted"><span>NR</span><span>PRI</span><span>AUFGABE</span><span>ERSTELLT</span><span>FÄLLIG</span></div>
               {#each listing?.entries ?? [] as e, i (e.num ?? `d${i}`)}
-                <TaskRow entry={e} {today} selected={sel === i} focused={sel === i && area === "content"} flash={flash === e.num} marked={edit?.num === e.num ? "edit" : confirm?.preview.some(([n]) => n === e.num) ? "del" : ""} />
+                <TaskRow entry={e} {today} selected={sel === i} focused={sel === i && area === "content"} flash={flash === e.num} marked={edit?.num === e.num ? "edit" : confirm?.preview.some(([n]) => n === e.num) ? "del" : ""} created />
               {:else}
                 <div class="muted none">Keine Aufgaben für diesen Filter · <span class="kbd">Esc</span> Filter leeren</div>
               {/each}
@@ -785,7 +785,7 @@
                   <div class="bar"><div style="width: {Math.round((100 * c.done) / (c.done + c.open.length))}%"></div></div>
                   <div class="crow small"><span>{c.open.length} offen</span>
                     {#if c.overdue}<span class="red">{c.overdue} überfällig</span>{:else if c.soon}<span class="yellow">{c.soon} fällig ≤ 7 Tage</span>{:else}<span class="muted">nichts fällig</span>{/if}</div>
-                  <div class="muted small ell">Nächste: <span class="text">{c.next.task.body.split(/\s+/).filter((w) => !/^[+@]\S/.test(w) && !w.startsWith("due:")).join(" ")}</span>{c.next.task.due ? ` · ${label(c.next.task.due)}` : c.next.task.priority ? ` · (${c.next.task.priority})` : ""}</div>
+                  <div class="muted small full">Nächste: <span class="text">{c.next.task.body.split(/\s+/).filter((w) => !/^[+@]\S/.test(w) && !w.startsWith("due:")).join(" ")}</span>{c.next.task.due ? ` · ${label(c.next.task.due)}` : c.next.task.priority ? ` · (${c.next.task.priority})` : ""}</div>
                 </button>
               {/each}
             </div>
@@ -813,7 +813,7 @@
             <aside class="panel">
               <div><h2 class="dtitle">{longLabel(calSel)}</h2><span class="muted small">{calSel === today ? "heute" : diffDays(calSel, today) > 0 ? `in ${diffDays(calSel, today)} Tagen` : `vor ${-diffDays(calSel, today)} Tagen`} · {dayTasks.length} Aufgaben fällig</span></div>
               {#each dayTasks as e, i (e.num)}
-                <TaskRow entry={e} {today} selected={sel === i} flash={flash === e.num} wrap compact />
+                <TaskRow entry={e} {today} selected={sel === i} flash={flash === e.num} compact />
               {:else}
                 <div class="muted none">Nichts fällig</div>
               {/each}
@@ -1083,9 +1083,12 @@
   }
   .colhead {
     display: grid;
-    grid-template-columns: 2.6em 2.4em minmax(0, 1fr) 9.5em;
+    grid-template-columns: 2.6em 2.4em minmax(0, 1fr) 6em 9.5em;
     gap: 8px;
     padding: 0 12px;
+  }
+  /* Schriftgröße an den Zellen, damit die Spaltenbreiten (em) denen der Zeilen entsprechen */
+  .colhead > span {
     font-size: 0.86em;
     letter-spacing: 0.06em;
   }
@@ -1141,10 +1144,8 @@
     height: 6px;
     background: var(--green);
   }
-  .ell {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .full {
+    overflow-wrap: anywhere;
   }
   .text {
     color: var(--text);
@@ -1243,6 +1244,10 @@
     padding: 0 16px;
     border-top: 1px solid var(--line);
     font-size: 0.95em;
+    overflow-wrap: anywhere;
+  }
+  .statusline > .small {
+    flex-shrink: 0;
   }
   .statusline.ok {
     background: var(--green-bg);
